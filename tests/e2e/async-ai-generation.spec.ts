@@ -39,7 +39,7 @@ test(`MAX blueprint async progress and separate result: ${scenario}`, async ({ p
     localStorage.setItem('azure-diagram-builder.canvasHintDismissed.v1', '1');
     localStorage.setItem('aiGenerator.mode', 'blueprint');
     localStorage.setItem('azure-diagrams-model-settings', JSON.stringify({
-      version: 3, model: 'gpt-6-astra', reasoningEffort: 'max',
+      version: 3, model: 'gpt-6.2-sol', reasoningEffort: 'max',
     }));
   });
   let id = '';
@@ -120,7 +120,7 @@ test(`MAX blueprint async progress and separate result: ${scenario}`, async ({ p
   expect(accessibility.violations).toEqual([]);
   expect(posts).toHaveLength(1);
   expect(posts[0].body.reasoning).toEqual({ effort: 'max' });
-  expect(posts[0].body.max_output_tokens).toBe(32000);
+  expect(posts[0].body.max_output_tokens).toBe(64000);
   if (scenario === 'sign-in-expired' || scenario === 'result-expired') {
     let downloads = 0;
     page.on('download', () => downloads++);

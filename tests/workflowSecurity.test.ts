@@ -2,8 +2,12 @@
 // Licensed under the MIT License.
 
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { verifyDeploymentTarget } from '../scripts/verify-deployment-target.mjs';
 
 const workflow = readFileSync(
@@ -36,6 +40,10 @@ const mainParameters = readFileSync(
 );
 const deployScript = readFileSync(
   new URL('../scripts/deploy_aca.sh', import.meta.url),
+  'utf8',
+);
+const retiredAIEnvironment = readFileSync(
+  new URL('../scripts/retired-ai-environment.mjs', import.meta.url),
   'utf8',
 );
 
@@ -305,13 +313,14 @@ test('follow-up contact stays disabled unless client and server opt in together'
   assert.match(feedbackServer, /createArchivedFeedbackContact\(item\.contact\)/);
 });
 
-test('custom AI is an explicit administrator opt-in alongside Astra; retired managed providers stay removed', () => {
+test('custom AI is an explicit administrator opt-in alongside both managed models', () => {
   assert.match(feedbackServer, /allowByoAIEndpoints: deployment\.allowByoAIEndpoints/);
-  assert.match(feedbackServer, /runtimeAstraConfiguration\(deployment\.astra, deployment\.allowByoAIEndpoints\)/);
+  assert.match(feedbackServer, /runtimeManagedModelsConfiguration\(deployment\.managedModels, deployment\.allowByoAIEndpoints\)/);
   assert.match(resourcesBicep, /param allowByoAIEndpoints bool = false/);
   assert.match(resourcesBicep, /name: 'ALLOW_BYO_AI_ENDPOINTS', value: string\(allowByoAIEndpoints\)/);
-  assert.doesNotMatch(resourcesBicep, /azureFoundryEndpoint/);
-  assert.doesNotMatch(workflow, /vars\.AZURE_FOUNDRY/);
+  assert.match(resourcesBicep, /name: 'AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA'/);
+  assert.match(resourcesBicep, /name: 'AZURE_OPENAI_DEPLOYMENT_GPT62SOL'/);
+  assert.doesNotMatch(workflow, /vars\.AZURE_FOUNDRY_/);
   assert.match(workflow, /ALLOW_BYO_AI_ENDPOINTS: \$\{\{ vars\.ALLOW_BYO_AI_ENDPOINTS \}\}/);
   assert.doesNotMatch(workflow, /ALLOW_BYO_AI_ENDPOINTS:\s*\$\{\{\s*vars\.ALLOW_BYO_AI_ENDPOINTS\s*\|\|/);
   assert.match(workflow, /node scripts\/verify-deployment-preflight\.mjs runtime-config/);
@@ -320,28 +329,35 @@ test('custom AI is an explicit administrator opt-in alongside Astra; retired man
   assert.match(workflow, /echo "allow_byo_ai_endpoints=\$ALLOW_BYO_AI_ENDPOINTS" >> "\$GITHUB_OUTPUT"/);
   assert.match(workflow, /node scripts\/retired-ai-environment\.mjs/);
   assert.match(deployScript, /scripts\/retired-ai-environment\.mjs/);
-  assert.match(workflow, /AZURE_OPENAI_ENDPOINT AZURE_OPENAI_DEPLOYMENT_GPT6ASTRA AZURE_OPENAI_RESOURCE_ID/);
+  assert.match(workflow, /AZURE_OPENAI_ENDPOINT AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA AZURE_OPENAI_DEPLOYMENT_GPT62SOL AZURE_OPENAI_RESOURCE_ID/);
+  assert.match(retiredAIEnvironment, /AZURE_FOUNDRY_DEPLOYMENT_OPUS55/);
+  assert.match(retiredAIEnvironment, /AZURE_OPENAI_DEPLOYMENT_GPT61SOL/);
 });
 
-test('container model build arguments and environment contain only the approved Astra alias', () => {
-  const allowed = ['VITE_AZURE_OPENAI_ENDPOINT', 'VITE_AZURE_OPENAI_DEPLOYMENT_GPT6ASTRA'];
+test('container model build arguments contain both public routing tuples and no credentials', () => {
+  const allowed = [
+    'VITE_AZURE_OPENAI_ENDPOINT',
+    'VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA',
+    'VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL',
+  ];
   for (const instruction of ['ARG', 'ENV']) {
     const declared = Array.from(dockerfile.matchAll(
-      new RegExp(`^${instruction} (VITE_(?:AZURE_OPENAI|AZURE_FOUNDRY)_[A-Z0-9_]+)`, 'gm'),
+      new RegExp(`^${instruction} (VITE_AZURE_OPENAI_[A-Z0-9_]+)`, 'gm'),
     ), match => match[1]);
     assert.deepEqual(declared, allowed, `${instruction} must not reintroduce another model or credentials`);
   }
   assert.match(dockerfile, /COPY server\/astra-policy\.js \.\//);
 });
 
-test('the maintained cloud script checks actual Astra identity before build and immediately before update', () => {
-  const modelChecks = Array.from(deployScript.matchAll(/^node .*verify-astra-deployment\.mjs"$/gm));
+test('the maintained cloud script checks both model identities before build and immediately before update', () => {
+  const modelChecks = Array.from(deployScript.matchAll(/^node .*verify-managed-models\.mjs"$/gm));
   assert.equal(modelChecks.length, 2);
   assert.ok(modelChecks[0].index! < deployScript.indexOf('\naz acr build '));
-  assert.match(deployScript, /node "\$SOURCE_DIR\/scripts\/verify-astra-deployment\.mjs"\r?\naz containerapp update/);
-  assert.match(deployScript, /export AZURE_OPENAI_ALLOWED_DEPLOYMENTS="\$\{AZURE_OPENAI_ALLOWED_DEPLOYMENTS:-\$AZURE_OPENAI_DEPLOYMENT_GPT6ASTRA\}"/);
+  assert.match(deployScript, /node "\$SOURCE_DIR\/scripts\/verify-managed-models\.mjs"\r?\naz containerapp update/);
+  assert.match(deployScript, /AZURE_OPENAI_ALLOWED_DEPLOYMENTS must list exactly the two GPT-6\.2 deployments/);
   assert.match(deployScript, /retired_ai_env="\$\(node [^\n]+\)"\r?\n\[\[ -n "\$retired_ai_env" \]\]\r?\nmapfile -t REMOVE_ENV_VARS/);
-  assert.doesNotMatch(deployScript, /AZURE_OPENAI_DEPLOYMENT_(?:GPT5|DEEPSEEK|GROK|KIMI|MISTRAL)|AZURE_FOUNDRY/);
+  assert.doesNotMatch(deployScript, /AZURE_FOUNDRY_/);
+  assert.doesNotMatch(deployScript, /AZURE_OPENAI_DEPLOYMENT_(?:GPT5|DEEPSEEK|GROK|KIMI|MISTRAL)/);
   assert.match(deployScript, /export ALLOW_BYO_AI_ENDPOINTS="\$\{ALLOW_BYO_AI_ENDPOINTS:-false\}"/);
   assert.match(deployScript, /"ALLOW_BYO_AI_ENDPOINTS=\$ALLOW_BYO_AI_ENDPOINTS"/);
 });
@@ -390,5 +406,26 @@ test('root scripts imported by the MCP build are re-included in the Docker conte
       allowlist.has(`!${path}`),
       `${path} is imported by an mcp-server build script but excluded from the Docker context`,
     );
+  }
+});
+
+test('the runtime Docker context includes the Ignite icon source manifest', () => {
+  const tempRoot = mkdtempSync(join(tmpdir(), 'azd-docker-context-'));
+  const contextRoot = join(tempRoot, 'context');
+  const emulator = fileURLToPath(
+    new URL('../scripts/emulate-docker-context.mjs', import.meta.url),
+  );
+  try {
+    execFileSync(process.execPath, [emulator, contextRoot], { stdio: 'pipe' });
+    assert.ok(
+      existsSync(join(contextRoot, 'scripts', 'ignite-icon-sources.json')),
+      'src/utils/iconLoader.ts imports a manifest that must be present in the Docker build context',
+    );
+    assert.ok(
+      existsSync(join(contextRoot, 'Azure_Public_Service_Icons', 'ignite-manifest.json')),
+      'the runtime image must include the generated Ignite icon manifest served by nginx',
+    );
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
   }
 });
