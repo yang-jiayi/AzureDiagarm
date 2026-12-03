@@ -852,7 +852,7 @@ function App() {
   const [reactFlowInstance, setReactFlowInstance] = useState<ReactFlowInstance | null>(null);
   // A saved viewport takes precedence over React Flow's initial fit-to-view.
   const [hasRestoredViewport, setHasRestoredViewport] = useState(false);
-  const pendingRestoreViewportRef = useRef<EditorDocument['viewport']>();
+  const pendingRestoreViewportRef = useRef<EditorDocument['viewport'] | undefined>(undefined);
   const restoreViewport = useCallback((viewport: EditorDocument['viewport']) => {
     pendingRestoreViewportRef.current = viewport;
     if (viewport) setHasRestoredViewport(true);
@@ -1116,7 +1116,7 @@ function App() {
   const [draftForkId] = useState(() => skipDraftRecovery ? crypto.randomUUID() : null);
   const detachCloudForRecoveryRef = useRef<(() => void) | null>(null);
   const saveCloudSnapshotRef = useRef<((notes: string) => Promise<unknown>) | null>(null);
-  const highlightTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [pendingAIReview, setPendingAIReview] = useState<{
     changeSet: DiagramChangeSet;
     baseline: EditorDocument;
@@ -4429,7 +4429,7 @@ function App() {
     recentWorkSyncState,
   ]);
 
-  const lastProjectedDraftRef = useRef<string>();
+  const lastProjectedDraftRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     const saved = draft.savedDraft;
     if (!saved || saved.document.lineageId !== localDiagramLineageId) return;

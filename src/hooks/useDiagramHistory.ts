@@ -18,7 +18,7 @@ export function useDiagramHistory<T>(
   stateRef.current = state;
   const onRestoreRef = useRef(onRestore);
   onRestoreRef.current = onRestore;
-  const historyRef = useRef<DiagramHistory<T>>();
+  const historyRef = useRef<DiagramHistory<T> | undefined>(undefined);
   if (!historyRef.current) {
     historyRef.current = new DiagramHistory(state, limit);
   }

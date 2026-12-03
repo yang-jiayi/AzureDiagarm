@@ -371,7 +371,7 @@ azure-diagrams/
 ## Key Technologies
 
 ### Frontend Stack
-- **React 18.2** - UI framework
+- **React 19.2** - UI framework
 - **TypeScript 5.2** - Type safety
 - **Vite 5.0** - Build tool & dev server (port 3000)
 - **React Flow 11.10.4** - Interactive diagram canvas

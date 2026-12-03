@@ -1,8 +1,8 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
 export interface EscapeKeyOptions {
-  scopeRef?: RefObject<HTMLElement>;
-  initialFocusRef?: RefObject<HTMLElement>;
+  scopeRef?: RefObject<HTMLElement | null>;
+  initialFocusRef?: RefObject<HTMLElement | null>;
   closeOnEscape?: boolean;
   returnFocusTarget?: HTMLElement | null;
 }
