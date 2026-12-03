@@ -207,7 +207,7 @@ test('workflow guards Azure entry and the revision update before its rollback ma
   );
   assert.match(
     deploy,
-    /node scripts\/verify-astra-deployment\.mjs\s+node scripts\/verify-deployment-source\.mjs\s+# Freeze[^\n]+\s+printf '%s\\0' "\$AZURE_OPENAI_ENDPOINT" "\$AZURE_OPENAI_DEPLOYMENT_GPT6ASTRA" "\$AZURE_OPENAI_RESOURCE_ID" "\$ALLOW_BYO_AI_ENDPOINTS" \\\s+> azurediagarm-verified-astra\.env\s+touch azurediagarm-deployment-started\s+az containerapp update "\$\{update_args\[@\]\}"/,
+    /node scripts\/verify-managed-models\.mjs\s+node scripts\/verify-deployment-source\.mjs\s+touch azurediagarm-deployment-started\s+az containerapp update "\$\{update_args\[@\]\}"/,
   );
   assert.match(
     deploy,
@@ -218,17 +218,79 @@ test('workflow guards Azure entry and the revision update before its rollback ma
 const workflow = readFileSync(
   new URL('../.github/workflows/azurediagarm-sync-deploy.yml', import.meta.url), 'utf8',
 );
+
+test('production OIDC jobs use the protected Environment without treating it as configured protection', () => {
+  const notify = workflow.slice(workflow.indexOf('\n  notify_validation_failure:'));
+  const deploy = workflow.slice(workflow.indexOf('\n  deploy:'));
+  for (const job of [notify.split('\n  deploy:')[0], deploy]) {
+    assert.match(job, /environment: production/);
+    assert.match(job, /id-token: write/);
+  }
+});
+
+test('new-tenant preflight selects one access store and preserves production runtime before changes', () => {
+  const deploy = workflow.slice(workflow.indexOf('\n  deploy:'));
+  const runtimeValidation = deploy.indexOf('Validate explicit production runtime settings before Azure sign-in');
+  const login = deploy.indexOf('uses: azure/login@');
+  const preservation = deploy.indexOf('Verify production runtime preservation before Azure changes');
+  const extensions = deploy.indexOf('Install Azure CLI extensions');
+  assert.ok(runtimeValidation >= 0 && runtimeValidation < login);
+  assert.ok(preservation > login && preservation < extensions);
+  const policyPreflight = deploy.indexOf('Verify storage policy exemption before Azure changes');
+  assert.ok(policyPreflight > preservation && policyPreflight < extensions);
+  assert.match(deploy, /AZURE_TABLES_ACCESS_ENDPOINT: \$\{\{ vars\.AZURE_TABLES_ACCESS_ENDPOINT \}\}/);
+  assert.match(deploy, /AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA: \$\{\{ vars\.AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA \}\}/);
+  assert.match(deploy, /AZURE_OPENAI_DEPLOYMENT_GPT62SOL: \$\{\{ vars\.AZURE_OPENAI_DEPLOYMENT_GPT62SOL \}\}/);
+  assert.match(deploy, /AZURE_OPENAI_RESOURCE_ID: \$\{\{ vars\.AZURE_OPENAI_RESOURCE_ID \}\}/);
+  assert.match(deploy, /node scripts\/verify-deployment-preflight\.mjs runtime-config/);
+  assert.match(deploy, /node scripts\/verify-deployment-preflight\.mjs preserve-runtime/);
+  assert.match(deploy, /node scripts\/verify-deployment-preflight\.mjs no-replica-reduction/);
+  assert.match(deploy, /az policy assignment list \\\s+--scope "\$storage_id" \\\s+--filter 'atScope\(\)'/);
+  assert.doesNotMatch(deploy, /az policy assignment list \\\s+--scope "\$storage_id" \\\s+--disable-scope-strict-match/);
+  assert.doesNotMatch(deploy, /(?:MCP_ENABLED|ALLOW_BYO_AI_ENDPOINTS|AI_BUDGET_STORE|AI_DAILY_TOKEN_BUDGET|AI_MAX_CONCURRENT_REQUESTS):[^\n]*\|\|/);
+});
+
+test('AFD and storage exemption guards retain all target bindings and fail closed', () => {
+  const preflight = readFileSync(
+    new URL('../scripts/verify-deployment-preflight.mjs', import.meta.url),
+    'utf8',
+  );
+  assert.match(workflow, /node scripts\/verify-deployment-preflight\.mjs afd-domain/);
+  assert.match(workflow, /az policy assignment list \\\s+--scope "\$storage_id" \\\s+--filter 'atScope\(\)'/);
+  assert.doesNotMatch(workflow, /az policy assignment list[\s\S]{0,100}--include-inherited/);
+  assert.match(workflow, /node scripts\/verify-deployment-preflight\.mjs storage-policy-exemption/);
+  const deploy = workflow.slice(workflow.indexOf('\n  deploy:'));
+  const policyPreflight = deploy.indexOf('Verify storage policy exemption before Azure changes');
+  const firstWrite = deploy.indexOf('az afd profile update');
+  const defenderPut = deploy.indexOf('az rest \\\n              --method put');
+  const revisionUpdate = deploy.indexOf('az containerapp update "${update_args[@]}"');
+  assert.ok(policyPreflight >= 0 && policyPreflight < firstWrite);
+  assert.ok(policyPreflight < defenderPut && policyPreflight < revisionUpdate);
+  assert.equal((deploy.match(/az policy assignment list/g) ?? []).length, 1);
+  assert.match(preflight, /policyAssignmentScope = '\/providers\/Microsoft\.Management\/managementGroups\/02310481-6752-4d53-8fc4-f597a8e047f4'/);
+  assert.match(preflight, /policyExemptions\/\$\{storageExemptionName\}/);
+  assert.match(workflow, /parameters\.associations\[\]\?\.domains\[\]\?/);
+  assert.match(preflight, /domainValidationState === 'Approved'/);
+  assert.match(preflight, /provisioningState === 'Succeeded'/);
+  assert.match(preflight, /minimumTlsVersion === 'TLS12'/);
+  assert.match(preflight, /'CustomerCertificate', 'ManagedCertificate'/);
+  assert.doesNotMatch(workflow, /storageaccountsshouldrestrictnetworkaccessusingvirtualnetworkrulesexdatabricksmonitoringeffect/);
+});
+
+test('all workflow consumers preserve the observed production replica maximum', () => {
+  const deploy = workflow.slice(workflow.indexOf('\n  deploy:'));
+  assert.equal((deploy.match(/MAX_REPLICAS: '3'/g) ?? []).length, 3);
+  assert.equal((deploy.match(/--max-replicas 3/g) ?? []).length, 1);
+  assert.doesNotMatch(deploy, /MAX_REPLICAS: '2'|--max-replicas 2/);
+  assert.match(deploy, /node scripts\/verify-deployment-preflight\.mjs no-replica-reduction/);
+});
+
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const bash = process.platform === 'win32'
-  ? join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe')
+  ? process.env.GIT_BASH_PATH
+    || join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe')
   : 'bash';
 const approvedCommit = '6b38cd6145afbe3332f08194a86769c4e169d026';
-const verifiedAstraTuple = [
-  'https://verified.openai.azure.com/',
-  'verified-production-alias',
-  '/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/approved/providers/Microsoft.CognitiveServices/accounts/verified',
-];
-
 function stepSource(name: string) {
   const section = workflow.split(`      - name: ${name}\n`)[1]?.split('\n      - name:')[0];
   assert.ok(section, `missing step ${name}`);
@@ -246,6 +308,10 @@ function shellFixture(run: (directory: string) => void) {
 function localizeWorkflowStep(name: string) {
   return stepSource(name)
     .replaceAll('/tmp/azurediagarm-', '$FIXTURE/azurediagarm-')
+    .replaceAll(
+      'node scripts/verify-deployment-preflight.mjs',
+      'node "$REPO_ROOT/scripts/verify-deployment-preflight.mjs"',
+    )
     .replace('headers="$(mktemp)"', 'headers="$FIXTURE/headers"')
     .replace(/\$\{\{ steps\.rollback_baseline\.outputs\.revision \}\}/g, 'previous')
     .replace(/\$\{\{ vars\.AZURE_CONTAINER_APP \}\}/g, 'app')
@@ -253,18 +319,94 @@ function localizeWorkflowStep(name: string) {
     .replace(/\$\{\{[^}]+\}\}/g, 'test');
 }
 
-function writeRollbackTuple(directory: string, byoFlag = 'true') {
-  writeFileSync(join(directory, 'azurediagarm-verified-astra.env'), `${[...verifiedAstraTuple, byoFlag].join('\0')}\0`);
+test('policy preflight issues an atScope query and validates the exemption before any Azure write', () => {
+  const storageScope = '/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/diagrams';
+  const assignmentScope = '/providers/Microsoft.Management/managementGroups/02310481-6752-4d53-8fc4-f597a8e047f4';
+  const policySetId = '/providers/Microsoft.Authorization/policySetDefinitions/1f3afdf9-d0c9-4c3d-847f-89da613e70a8';
+  const assignmentId = `${assignmentScope}/providers/Microsoft.Authorization/policyAssignments/Azure_Security_Baseline`;
+  const exemptionId = `${storageScope}/providers/Microsoft.Authorization/policyExemptions/AzureDiagarm-Storage-NSP`;
+  const references = [
+    'storageAccountsShouldRestrictNetworkAccessUsingVirtualNetworkRulesMonitoringEffect',
+    'storageAccountShouldUseAPrivateLinkConnectionMonitoringEffect',
+  ];
+  const outputs = {
+    accounts: [{
+      id: storageScope,
+      primaryEndpoints: {
+        table: 'https://diagrams.table.example.net/',
+        blob: 'https://diagrams.blob.example.net/',
+      },
+    }],
+    exemption: {
+      id: exemptionId,
+      properties: {
+        policyAssignmentId: assignmentId,
+        exemptionCategory: 'Mitigated',
+        expiresOn: '2027-08-04T00:00:00Z',
+        policyDefinitionReferenceIds: references,
+      },
+    },
+    assignments: [{
+      name: 'Azure_Security_Baseline',
+      id: assignmentId,
+      properties: { scope: assignmentScope, policyDefinitionId: policySetId },
+    }],
+    policySet: {
+      id: policySetId,
+      properties: { policyDefinitions: references.map(policyDefinitionReferenceId => ({ policyDefinitionReferenceId })) },
+    },
+  };
+  shellFixture(directory => {
+    const body = localizeWorkflowStep('Verify storage policy exemption before Azure changes');
+    const script = `
+set -Eeuo pipefail
+az() {
+  printf '%s\\n' "$*" >> "$FIXTURE/az.calls"
+  case "$*" in
+    'storage account list --output json') printf '%s' "$STORAGE_ACCOUNTS_JSON";;
+    "policy exemption show --name AzureDiagarm-Storage-NSP --scope $STORAGE_SCOPE --output json")
+      printf '%s' "$POLICY_EXEMPTION_JSON";;
+    "policy assignment list --scope $STORAGE_SCOPE --filter atScope() --output json")
+      printf '%s' "$POLICY_ASSIGNMENTS_JSON";;
+    "policy set-definition show --name 1f3afdf9-d0c9-4c3d-847f-89da613e70a8 --output json")
+      printf '%s' "$POLICY_SET_JSON";;
+    *) echo "Unexpected Azure CLI arguments: $*" >&2; return 90;;
+  esac
 }
+${body}
+`;
+    const result = spawnSync(bash, ['--noprofile', '--norc', '-s'], {
+      cwd: directory,
+      input: script,
+      encoding: 'utf8',
+      timeout: 30_000,
+      env: {
+        ...process.env,
+        FIXTURE: directory,
+        REPO_ROOT: repoRoot,
+        MSYS_NO_PATHCONV: '1',
+        AZURE_TABLES_ENDPOINT: outputs.accounts[0].primaryEndpoints.table,
+        AZURE_BLOB_ENDPOINT: outputs.accounts[0].primaryEndpoints.blob,
+        STORAGE_SCOPE: storageScope,
+        STORAGE_ACCOUNTS_JSON: JSON.stringify(outputs.accounts),
+        POLICY_EXEMPTION_JSON: JSON.stringify(outputs.exemption),
+        POLICY_ASSIGNMENTS_JSON: JSON.stringify(outputs.assignments),
+        POLICY_SET_JSON: JSON.stringify(outputs.policySet),
+      },
+    });
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.deepEqual(readFileSync(join(directory, 'az.calls'), 'utf8').trim().split('\n'), [
+      'storage account list --output json',
+      `policy exemption show --name AzureDiagarm-Storage-NSP --scope ${storageScope} --output json`,
+      `policy assignment list --scope ${storageScope} --filter atScope() --output json`,
+      'policy set-definition show --name 1f3afdf9-d0c9-4c3d-847f-89da613e70a8 --output json',
+    ]);
+  });
+});
 
-function writeCleanupHelper(directory: string) {
-  mkdirSync(join(directory, 'scripts'));
-  writeFileSync(join(directory, 'scripts', 'retired-ai-environment.mjs'),
-    readFileSync(new URL('../scripts/retired-ai-environment.mjs', import.meta.url)));
-}
-
-for (const scenario of ['invalid-byo-policy', 'model-rejected', 'source-rejected', 'capture-failed', 'approved-byo-true', 'approved-byo-false']) {
-  test(`the approved BYO policy, final Astra and current-main guards precede revision mutation: ${scenario}`, () => {
+for (const scenario of ['invalid-byo-policy', 'model-rejected', 'source-rejected', 'approved-byo-true', 'approved-byo-false']) {
+  test(`the approved BYO policy, both model checks and current-main guards precede revision mutation: ${scenario}`, () => {
     const approved = scenario.startsWith('approved-');
     const byoFlag = scenario === 'invalid-byo-policy' ? 'TRUE' : scenario === 'approved-byo-false' ? 'false' : 'true';
     const boundary = stepSource('Deploy the new Container Apps revision').match(
@@ -274,15 +416,15 @@ for (const scenario of ['invalid-byo-policy', 'model-rejected', 'source-rejected
     shellFixture(directory => {
       const script = `
 set -Eeuo pipefail
-export AZURE_OPENAI_ENDPOINT='${verifiedAstraTuple[0]}'
-export AZURE_OPENAI_DEPLOYMENT_GPT6ASTRA='${verifiedAstraTuple[1]}'
-export AZURE_OPENAI_RESOURCE_ID='${verifiedAstraTuple[2]}'
+export AZURE_OPENAI_ENDPOINT=https://verified.openai.azure.com/
+export AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA=astra-prod AZURE_OPENAI_DEPLOYMENT_GPT62SOL=sol-prod
+export AZURE_OPENAI_ALLOWED_DEPLOYMENTS=astra-prod,sol-prod
+export AZURE_OPENAI_RESOURCE_ID=/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/approved/providers/Microsoft.CognitiveServices/accounts/openai
 export ALLOW_BYO_AI_ENDPOINTS='${byoFlag}'
-${scenario === 'capture-failed' ? 'printf() { return 74; }' : ''}
 update_args=(--image approved-test-image)
 node() {
   case "$1" in
-    scripts/verify-astra-deployment.mjs)
+    scripts/verify-managed-models.mjs)
       echo model >> calls
       ${scenario === 'model-rejected' ? 'return 1' : 'return 0'};;
     scripts/verify-deployment-source.mjs)
@@ -302,15 +444,12 @@ ${boundary.replaceAll('/tmp/azurediagarm-', '$PWD/azurediagarm-')}
         cwd: directory, input: script, encoding: 'utf8', timeout: 30_000,
       });
       assert.equal(result.error, undefined);
-      assert.equal(result.status, approved ? 0 : scenario === 'capture-failed' ? 74 : 1, result.stderr);
+      assert.equal(result.status, approved ? 0 : 1, result.stderr);
       const calls = existsSync(join(directory, 'calls')) ? readFileSync(join(directory, 'calls'), 'utf8').trim().split('\n') : [];
       assert.deepEqual(calls, scenario === 'invalid-byo-policy' ? [] : scenario === 'model-rejected' ? ['model']
         : approved ? ['model', 'source', 'update'] : ['model', 'source']);
       assert.equal(existsSync(join(directory, 'azurediagarm-deployment-started')), approved);
-      if (approved) {
-        assert.deepEqual(readFileSync(join(directory, 'azurediagarm-verified-astra.env'), 'utf8').split('\0'),
-          [...verifiedAstraTuple, byoFlag, '']);
-      } else {
+      if (!approved) {
         const rollback = spawnSync(bash, ['--noprofile', '--norc', '-s'], {
           cwd: directory, encoding: 'utf8', timeout: 30_000,
           input: `export FIXTURE="$PWD"\naz() { echo unexpected-cloud-call; return 91; }\nnode() { return 92; }\n`
@@ -493,8 +632,6 @@ test('bounded stalled verification fails and enters the unchanged rollback path'
   shellFixture((directory) => {
     writeFileSync(join(directory, 'verify.sh'), localizeWorkflowStep('Verify the production endpoint'));
     writeFileSync(join(directory, 'rollback.sh'), localizeWorkflowStep('Roll back a failed production revision'));
-    writeRollbackTuple(directory);
-    writeCleanupHelper(directory);
     const script = `
 export FIXTURE="$PWD" GITHUB_RUN_ID=1 GITHUB_RUN_ATTEMPT=1 ACCESS_CONTROL_ENABLED=true
 : > "$FIXTURE/azurediagarm-deployment-started"
@@ -550,26 +687,15 @@ if bash verify.sh; then exit 91; else bash rollback.sh; fi
   });
 });
 
-for (const scenario of ['old-image-byo-enabled', 'old-image-byo-disabled', 'missing-tuple', 'invalid-tuple', 'invalid-byo-policy', 'cleanup-failed']) {
-  test(`rollback preserves approved BYO policy, sole managed Astra and unrelated baseline settings: ${scenario}`, () => {
-    const approvedByoFlag = scenario === 'old-image-byo-disabled' ? 'false' : 'true';
-    const rollback = localizeWorkflowStep('Roll back a failed production revision');
-    assert.doesNotMatch(rollback, /verify-astra-deployment|az rest|vars\.(?:AZURE_OPENAI|ALLOW_BYO)|--replace-env-vars|ALLOW_BYO_AI_ENDPOINTS=false/);
-    shellFixture(directory => {
-      writeFileSync(join(directory, 'azurediagarm-deployment-started'), '');
-      writeCleanupHelper(directory);
-      if (scenario !== 'missing-tuple') writeRollbackTuple(directory, approvedByoFlag);
-      if (scenario === 'invalid-tuple') writeFileSync(join(directory, 'azurediagarm-verified-astra.env'), 'incomplete\0');
-      if (scenario === 'invalid-byo-policy') writeRollbackTuple(directory, 'TRUE');
-      const script = `
+test('rollback restores the prior revision as a complete immutable configuration unit', () => {
+  const rollback = localizeWorkflowStep('Roll back a failed production revision');
+  assert.doesNotMatch(rollback, /verify-managed-models|az rest|vars\.(?:AZURE_OPENAI|AZURE_FOUNDRY|ALLOW_BYO)|--set-env-vars|--remove-env-vars/);
+  assert.match(rollback, /--from-revision "\$previous_revision"/);
+  assert.match(rollback, /DESIRED_CONFIG_HASH remain one consistent/);
+  shellFixture(directory => {
+    writeFileSync(join(directory, 'azurediagarm-deployment-started'), '');
+    const script = `
 export FIXTURE="$PWD" GITHUB_RUN_ID=1 GITHUB_RUN_ATTEMPT=1
-export AZURE_OPENAI_ENDPOINT=https://changed.openai.azure.com/
-export AZURE_OPENAI_DEPLOYMENT_GPT6ASTRA=changed-alias AZURE_OPENAI_RESOURCE_ID=changed-resource
-export ALLOW_BYO_AI_ENDPOINTS=${approvedByoFlag === 'true' ? 'false' : 'true'}
-node() {
-  [[ "$*" == "scripts/retired-ai-environment.mjs --rollback" ]] || return 98
-  ${scenario === 'cleanup-failed' ? 'return 1' : 'command node "$@"'}
-}
 seq() { echo 1; }
 sleep() { :; }
 az() {
@@ -583,68 +709,15 @@ az() {
 }
 ${rollback}
 `;
-      const result = spawnSync(bash, ['--noprofile', '--norc', '-s'], {
-        cwd: directory, input: script, encoding: 'utf8', timeout: 30_000,
-      });
-      assert.equal(result.error, undefined);
-      if (!scenario.startsWith('old-image-')) {
-        assert.notEqual(result.status, 0);
-        assert.equal(existsSync(join(directory, 'copy-args')), false);
-        return;
-      }
-      assert.equal(result.status, 0, result.stderr);
-      const args = readFileSync(join(directory, 'copy-args'), 'utf8').split('\0').slice(0, -1);
-      const values = (name: string) => {
-        const start = args.indexOf(name);
-        assert.ok(start >= 0, `missing revision-copy flag ${name}`);
-        const end = args.findIndex((value, index) => index > start && value.startsWith('--'));
-        return args.slice(start + 1, end === -1 ? undefined : end);
-      };
-      assert.deepEqual(values('--from-revision'), ['previous']);
-      assert.equal(args.includes('--image'), false);
-      const set = values('--set-env-vars');
-      const remove = values('--remove-env-vars');
-      assert.deepEqual(set, [
-        `AZURE_OPENAI_ENDPOINT=${verifiedAstraTuple[0]}`,
-        `AZURE_OPENAI_DEPLOYMENT_GPT6ASTRA=${verifiedAstraTuple[1]}`,
-        `AZURE_OPENAI_ALLOWED_DEPLOYMENTS=${verifiedAstraTuple[1]}`,
-        `ALLOW_BYO_AI_ENDPOINTS=${approvedByoFlag}`,
-      ]);
-      assert.ok(!remove.includes('ALLOW_BYO_AI_ENDPOINTS'));
-      assert.ok(remove.every(name => /^(?:VITE_)?AZURE_(?:OPENAI|FOUNDRY)_/.test(name)));
-      const baseline = [
-        { name: 'AZURE_OPENAI_ALLOWED_DEPLOYMENTS', value: 'gpt-5.6-sol,gpt-5.6-terra,gpt-6-astra' },
-        { name: 'AZURE_OPENAI_ENDPOINT', value: 'https://old.openai.azure.com/' },
-        { name: 'AZURE_OPENAI_DEPLOYMENT_GPT56SOL', value: 'gpt-5.6-sol' },
-        { name: 'AZURE_OPENAI_API_KEY', secretRef: 'retired-openai-key' },
-        { name: 'AZURE_FOUNDRY_ENDPOINT', value: 'https://old.services.ai.azure.com/' },
-        { name: 'AZURE_FOUNDRY_API_KEY', secretRef: 'retired-foundry-key' },
-        { name: 'AZURE_FOUNDRY_ALLOWED_DEPLOYMENTS', value: 'claude-opus-5' },
-        { name: 'ALLOW_BYO_AI_ENDPOINTS', value: approvedByoFlag === 'true' ? 'false' : 'true' },
-        { name: 'ACCESS_CONTROL_ENABLED', value: 'true' },
-        { name: 'ACCESS_ADMIN_EMAIL', secretRef: 'unchanged-admin-reference' },
-        { name: 'APP_PRIVATE_SETTING', secretRef: 'unchanged-private-reference' },
-        { name: 'AZURE_CLIENT_ID', value: 'unchanged-managed-identity' },
-        { name: 'AZURE_SPEECH_REGION', value: 'unchanged-speech-region' },
-      ];
-      const inherited = new Map<string, { name: string; value?: string; secretRef?: string }>(
-        baseline.map(setting => [setting.name, { ...setting }]),
-      );
-      for (const name of remove) inherited.delete(name);
-      for (const setting of set) {
-        const separator = setting.indexOf('=');
-        const name = setting.slice(0, separator);
-        inherited.set(name, { name, value: setting.slice(separator + 1) });
-      }
-      for (const original of baseline.filter(setting => !/^(?:AZURE_OPENAI_|AZURE_FOUNDRY_|ALLOW_BYO_)/.test(setting.name))) {
-        assert.deepEqual(inherited.get(original.name), original, 'non-AI baseline env/secretRefs must be preserved');
-      }
-      assert.equal(inherited.get('AZURE_OPENAI_ALLOWED_DEPLOYMENTS')?.value, verifiedAstraTuple[1]);
-      assert.equal(inherited.get('ALLOW_BYO_AI_ENDPOINTS')?.value, approvedByoFlag);
-      for (const name of ['AZURE_FOUNDRY_ENDPOINT', 'AZURE_FOUNDRY_ALLOWED_DEPLOYMENTS',
-        'AZURE_FOUNDRY_API_KEY', 'AZURE_OPENAI_API_KEY', 'AZURE_OPENAI_DEPLOYMENT_GPT56SOL']) {
-        assert.equal(inherited.has(name), false, `${name} must not remain executable on the old image`);
-      }
+    const result = spawnSync(bash, ['--noprofile', '--norc', '-s'], {
+      cwd: directory, input: script, encoding: 'utf8', timeout: 30_000,
     });
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 0, result.stderr);
+    const args = readFileSync(join(directory, 'copy-args'), 'utf8').split('\0').slice(0, -1);
+    assert.ok(args.includes('--from-revision'));
+    assert.ok(args.includes('previous'));
+    assert.equal(args.includes('--set-env-vars'), false);
+    assert.equal(args.includes('--remove-env-vars'), false);
   });
-}
+});

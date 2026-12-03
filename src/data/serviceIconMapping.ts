@@ -18,7 +18,7 @@ export interface ServiceIconMapping {
   /** Icon filename (without path or extension) */
   iconFile: string;
   /** Category/folder in icon library */
-  category: 'ai + machine learning' | 'app services' | 'compute' | 'databases' | 'storage' | 'networking' | 'web' | 'analytics' | 'containers' | 'devops' | 'integration' | 'identity' | 'management + governance' | 'iot' | 'monitor' | 'security' | 'fabric' | 'power platform' | 'dynamics 365' | 'microsoft 365' | 'other';
+  category: 'ai + machine learning' | 'app services' | 'compute' | 'databases' | 'storage' | 'networking' | 'web' | 'analytics' | 'containers' | 'devops' | 'integration' | 'identity' | 'management + governance' | 'iot' | 'monitor' | 'security' | 'fabric' | 'power platform' | 'dynamics 365' | 'microsoft 365' | 'new icons' | 'other';
   /** Whether we have real pricing data for this service */
   hasPricingData: boolean;
   /** Service name used in pricing files (if hasPricingData is true) */
@@ -59,7 +59,6 @@ const FABRIC_SERVICE_ICON_MAP = Object.fromEntries(
 // Fabric icon here. `aliases` references the shared catalog array, so we
 // REASSIGN a fresh array (never push) to avoid mutating FABRIC_ICON_CATALOG.
 const FABRIC_EXEMPLAR_ALIASES: Record<string, string[]> = {
-  OneLake: ['OneLake Shortcuts', 'OneLake Shortcut', 'Shortcuts'],
   'Fabric Copy Job': ['Copy Jobs'],
   'Fabric Notebook': ['Spark Notebook', 'Spark Notebooks'],
   'Fabric Experiments': ['ML Experiment', 'ML Experiments'],
@@ -856,6 +855,26 @@ export const SERVICE_ICON_MAP: Record<string, ServiceIconMapping> = {
     isUsageBased: false,
     costRange: '$0-9/mo per user'
   },
+
+  'Microsoft Entra ID Governance': {
+    displayName: 'Microsoft Entra ID Governance',
+    aliases: ['Entra ID Governance', 'Entra Identity Governance', 'Identity Governance'],
+    iconFile: '10235-icon-service-Identity-Governance',
+    category: 'identity',
+    hasPricingData: false,
+    isUsageBased: false,
+    costRange: 'Included with Microsoft Entra licensing'
+  },
+
+  'Microsoft Entra Workload ID': {
+    displayName: 'Microsoft Entra Workload ID',
+    aliases: ['Entra Workload ID', 'Workload ID', 'Workload Identities'],
+    iconFile: 'microsoft-entra-workload-id',
+    category: 'identity',
+    hasPricingData: false,
+    isUsageBased: false,
+    costRange: 'Included with Microsoft Entra licensing'
+  },
   
   'Backup': {
     displayName: 'Azure Backup',
@@ -1237,11 +1256,74 @@ export const SERVICE_ICON_MAP: Record<string, ServiceIconMapping> = {
   // Microsoft Fabric service components. Navigation and sample-only symbols
   // remain available in the icon palette but are not advertised to AI/MCP as services.
   ...FABRIC_SERVICE_ICON_MAP,
+  'Azure HorizonDB': {
+    displayName: 'Azure HorizonDB',
+    aliases: ['Microsoft Azure HorizonDB', 'HorizonDB (Azure)'],
+    iconFile: '038749693-icon-service-Azure-HorizonDB',
+    category: 'new icons',
+    hasPricingData: false,
+  },
+  'Fabric HorizonDB': {
+    displayName: 'Fabric HorizonDB',
+    aliases: ['Microsoft Fabric HorizonDB', 'Fabric Horizon DB'],
+    iconFile: 'fabric-item-postgre-sql-database',
+    category: 'fabric',
+    hasPricingData: false,
+  },
+  'Microsoft IQ': {
+    displayName: 'Microsoft IQ',
+    aliases: ['Microsoft IQ Platform', 'Enterprise Context Management Platform'],
+    iconFile: 'microsoft-iq-context-symbol',
+    category: 'other',
+    hasPricingData: false,
+  },
+  'Work IQ': {
+    displayName: 'Work IQ',
+    aliases: ['Microsoft Work IQ'],
+    iconFile: 'work-iq-context-symbol',
+    category: 'other',
+    hasPricingData: false,
+  },
+  'Fabric IQ': {
+    displayName: 'Fabric IQ',
+    aliases: ['Microsoft Fabric IQ'],
+    iconFile: 'fabric-iq-context-symbol',
+    category: 'other',
+    hasPricingData: false,
+  },
+  'Foundry IQ': {
+    displayName: 'Foundry IQ',
+    aliases: ['Microsoft Foundry IQ', 'Azure AI Foundry IQ'],
+    iconFile: '038470497-icon-service-Azure-AI-Foundry-IQ',
+    category: 'ai + machine learning',
+    hasPricingData: false,
+  },
+  'Web IQ': {
+    displayName: 'Web IQ',
+    aliases: ['Microsoft Web IQ', 'WebIQ'],
+    iconFile: 'web-iq-context-symbol',
+    category: 'other',
+    hasPricingData: false,
+  },
 
   // Microsoft Power Platform (including Copilot Studio and Agent 365) and
   // Dynamics 365 business applications.
   ...MICROSOFT_PRODUCT_SERVICE_ICON_MAP,
 };
+
+// Keep resolving old diagrams and pricing annotations without advertising this
+// retired catalog entry to AI generation or the MCP service inventory.
+const SERVICE_ICON_COMPATIBILITY_MAP = new Map<string, ServiceIconMapping>([
+  ['Fabric Function Set', {
+    displayName: 'Function Set (Legacy)',
+    aliases: ['Function Set', 'Function Set (Fabric)'],
+    iconFile: 'fabric-item-function-set',
+    category: 'fabric',
+    hasPricingData: false,
+    isUsageBased: false,
+    costRange: '$0 (consumes Fabric capacity)',
+  }],
+]);
 
 /**
  * Get icon mapping for a service by name (case-insensitive, checks aliases)
@@ -1256,10 +1338,23 @@ export function resolveServiceIconMapping(serviceName: string): ResolvedServiceI
       mapping: SERVICE_ICON_MAP[normalizedName],
     };
   }
+  const compatibilityMapping = SERVICE_ICON_COMPATIBILITY_MAP.get(normalizedName);
+  if (compatibilityMapping) {
+    return { serviceName: normalizedName, mapping: compatibilityMapping };
+  }
   
   // Search by canonical key, display name, or alias (case-insensitive).
   const lowerName = normalizedName.toLowerCase();
   for (const [canonicalName, mapping] of Object.entries(SERVICE_ICON_MAP)) {
+    if (
+      canonicalName.toLowerCase() === lowerName
+      || mapping.displayName.toLowerCase() === lowerName
+      || mapping.aliases.some(alias => alias.toLowerCase() === lowerName)
+    ) {
+      return { serviceName: canonicalName, mapping };
+    }
+  }
+  for (const [canonicalName, mapping] of SERVICE_ICON_COMPATIBILITY_MAP) {
     if (
       canonicalName.toLowerCase() === lowerName
       || mapping.displayName.toLowerCase() === lowerName
