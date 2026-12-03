@@ -856,7 +856,7 @@ and model; BYO capabilities remain configured in the connection profile.
 
 | Category | Technologies |
 |----------|-------------|
-| **Frontend** | React 18, TypeScript, React Flow, Vite |
+| **Frontend** | React 19, TypeScript, React Flow, Vite |
 | **AI** | Managed GPT-6.2 Astra and GPT-6.2 Sol plus explicitly selected Azure OpenAI / OpenAI BYO profiles, through the protected server proxy |
 | **Styling** | CSS3, html-to-image |
 | **Serving** | nginx:alpine (Docker), Vite dev server (local) |

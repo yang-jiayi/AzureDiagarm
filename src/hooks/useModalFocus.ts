@@ -8,7 +8,7 @@ export function useModalFocus<T extends HTMLElement = HTMLDivElement>(
   active: boolean,
   onEscapeOrReturnFocus: (() => void) | HTMLElement | null = null,
   options: ModalFocusOptions = {},
-): RefObject<T> {
+): RefObject<T | null> {
   const dialogRef = useRef<T>(null);
   const onEscape = typeof onEscapeOrReturnFocus === 'function' ? onEscapeOrReturnFocus : undefined;
   useEscapeKey(active, onEscape, {

@@ -21,12 +21,12 @@ export function useDraftAutosave(
 ) {
   const latest = useRef(value);
   latest.current = value;
-  const baseline = useRef<{ key: string | null; fingerprint: string }>();
+  const baseline = useRef<{ key: string | null; fingerprint: string } | undefined>(undefined);
   baseline.current ??= { key: null, fingerprint: draftFingerprint(value) };
   const restore = useRef(onRestore);
   restore.current = onRestore;
   const session = useRef<DraftSession | null>(null);
-  const saveTimer = useRef<ReturnType<typeof setTimeout>>();
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [status, setStatus] = useState<DraftSaveStatus>('loading');
   const [error, setError] = useState<Error | null>(null);
   const [recovery, setRecovery] = useState<DiagramDraft | null>(null);

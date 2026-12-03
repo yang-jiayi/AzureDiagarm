@@ -1503,13 +1503,16 @@ test('AI review selection highlights matching canvas resources', async ({ page }
   await expectNoWcagViolations(page, '.ai-review-dialog');
   await page.evaluate(() => document.body.classList.add('dark-mode'));
   await expectNoWcagViolations(page, '.ai-review-dialog');
+  await expect(existingNode).toHaveCSS('outline-style', 'solid');
   await expect(existingNode).toHaveCSS('outline-width', '3px');
   const change = review.locator('.ai-review-list fieldset').first()
     .locator('.ai-review-choice').filter({ hasText: 'App Service' });
   await expect(change).toHaveCount(1);
   await change.getByRole('checkbox').uncheck();
-  await expect(existingNode).toHaveCSS('outline-width', '0px');
+  // Current Chromium reports the initial `medium` (3px) outline-width even when no outline is drawn.
+  await expect(existingNode).toHaveCSS('outline-style', 'none');
   await change.getByRole('checkbox').check();
+  await expect(existingNode).toHaveCSS('outline-style', 'solid');
   await expect(existingNode).toHaveCSS('outline-width', '3px');
 });
 

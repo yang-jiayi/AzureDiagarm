@@ -64,7 +64,7 @@ npm run test:e2e
 
 ### Coding Guidelines
 
-- **Language**: TypeScript with React 18
+- **Language**: TypeScript with React 19
 - **Styling**: Component-level `.css` files
 - **State Management**: React hooks and custom stores
 - **Formatting**: Follow existing code patterns and indentation

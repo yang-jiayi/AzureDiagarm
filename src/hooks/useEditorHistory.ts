@@ -22,7 +22,7 @@ export function useEditorHistory(
   enabled: boolean,
   suspended = false,
 ) {
-  const history = useRef<EditorHistory>();
+  const history = useRef<EditorHistory | undefined>(undefined);
   history.current ??= new EditorHistory(value);
   const restoreRef = useRef(onRestore);
   const restoredFingerprint = useRef<string | null>(null);
