@@ -77,8 +77,8 @@ const CREATE_FEATURES = [
 ];
 
 const ASSESS_FEATURES = [
-  { icon: <ShieldCheck size={18} />, title: 'Well-Architected validation', body: 'Review Cost Optimization, Operational Excellence, Performance Efficiency, Reliability, and Security. Apply selected recommendations, review the resulting iteration, and revalidate after material changes.' },
-  { icon: <CircleDollarSign size={18} />, title: 'Cost and region', body: 'Inspect per-service monthly estimates across eight regions and switch between PAYG and 1-year savings. Usage-based values remain indicative.' },
+  { icon: <ShieldCheck size={18} />, title: 'Well-Architected review and cost', body: 'Review Cost Optimization, Operational Excellence, Performance Efficiency, Reliability, and Security alongside indicative cost estimates. Apply selected recommendations, review the resulting iteration, and revalidate after material changes.' },
+  { icon: <CircleDollarSign size={18} />, title: 'Cost scenarios by region', body: 'Inspect per-service monthly estimates across eight regions and switch between PAYG and 1-year savings. Use them as one input to review; usage-based values remain indicative.' },
   { icon: <ClipboardCheck size={18} />, title: 'Validation timing', body: 'Review and refine the generated concept first, then use the Validate & Improve journey stage before sharing or building. Revalidate after material changes.' },
 ];
 
@@ -275,8 +275,8 @@ const GuidedHelpPanel: React.FC<GuidedHelpPanelProps> = ({ isOpen, onClose }) =>
                 <p className="guided-help-eyebrow">{translate('FAQ and responsible use')}</p><h2>{translate('Know what the tool does—and what still needs review')}</h2>
                 <div className="guided-help-faq">
                   <Faq q={translate('Which model should I use?')} a={localize(language, {
-                    en: 'Managed GPT-6 Astra is the default for all AI features. In More → AI connections, you can also save named Azure OpenAI or official OpenAI profiles. Re-enter your key after reload, test the connection, then explicitly activate it. The selected connection is used for every AI feature; unavailable BYO connections never silently fall back to Astra. Managed default and per-feature reasoning apply only to Astra; each BYO profile controls its own capabilities, reasoning, and output limit.',
-                    ja: 'すべての AI 機能の既定は管理対象の GPT-6 Astra です。「その他」→「AI 接続」で、Azure OpenAI または公式 OpenAI の接続プロファイルを保存することもできます。再読み込み後はキーを再入力し、接続テスト後に明示的に有効化してください。選択した接続はすべての AI 機能に適用され、利用できない BYO 接続から Astra に自動で切り替わることはありません。既定・機能別の推論強度は Astra 専用であり、BYO の機能・推論強度・出力上限は各プロファイルで指定します。',
+                    en: 'Choose managed GPT-6.2 Sol (default) or GPT-6.2 Astra, with per-feature model and reasoning settings. In More → AI connections, you can also save Azure OpenAI or official OpenAI profiles when enabled by the administrator. Re-enter your key after reload, test the connection, then explicitly activate it. Unavailable connections never silently fall back to another model. Each BYO profile controls its own capabilities, reasoning, and output limit.',
+                    ja: '管理対象の GPT-6.2 Sol（既定）または GPT-6.2 Astra を選択し、モデルと推論強度を機能別に設定できます。管理者が許可している場合は「その他」→「AI 接続」で Azure OpenAI または公式 OpenAI のプロファイルも保存できます。再読み込み後はキーを再入力し、接続テスト後に明示的に有効化してください。利用できない接続から別のモデルへの自動切り替えは行いません。BYO の機能・推論強度・出力上限は各プロファイルで指定します。',
                   })} />
                   <Faq q={translate('What is the difference between Guided Chat and Generate Diagram?')} a={localize(language, {
                     en: 'Guided Chat is best for conversational creation and repeated refinement. Generate Diagram is best for detailed prompts, uploaded sketches, reasoning settings, and choosing Topology or Blueprint output. Topology creates an editable canvas; Blueprint produces a sketch image.',
@@ -286,8 +286,8 @@ const GuidedHelpPanel: React.FC<GuidedHelpPanelProps> = ({ isOpen, onClose }) =>
                   <Faq q={translate('How do I correct an AI result?')} a={translate('Use Chat for a targeted change, then edit directly on canvas. Existing positions are preserved during refinements. Version History lets you restore an earlier state.')} />
                   <Faq q={translate('Can I import existing infrastructure?')} a={translate('Yes. Import Bicep, Terraform, ARM, an architecture image, or a live Azure resource group. Review inferred connections and unsupported resources.')} />
                   <Faq q={translate('Are the costs authoritative?')} a={translate('No. They are indicative catalog-based estimates. Confirm SKU, quantity, usage, discounts, networking, support, and regional availability in the Azure Pricing Calculator.')} />
-                  <Faq q={translate('Does a WAF score approve the design?')} a={translate('No. It is a structured review aid based on visible topology and model context. Validate findings with architects, security, operations, and workload owners.')} />
-                  <Faq q={translate('Can I deploy the generated Bicep directly?')} a={translate('Treat it as starter IaC. Review API versions, identities, network controls, naming, policy, sizing, dependencies, and destructive operations before deployment.')} />
+                  <Faq q={translate('Does the Well-Architected review score approve the design?')} a={translate('No. It summarizes an AI-assisted review against the Azure Well-Architected Framework; it is not approval, certification, or a web application firewall score. Validate findings with architects, security, operations, and workload owners.')} />
+                  <Faq q={translate('Does this app deploy to Azure?')} a={translate('No. This app does not provision or modify Azure resources. It creates deployment guidance and starter IaC for you to review; check API versions, identities, network controls, naming, policy, sizing, dependencies, and destructive operations before you choose to run any commands yourself.')} />
                   <Faq q={translate('What information should I avoid entering?')} a={translate('Do not enter passwords, keys, tokens, regulated personal data, confidential customer content, or production data unless your organization has explicitly approved that use.')} />
                 </div>
                 <h3>{translate('Trusted references')}</h3>

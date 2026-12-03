@@ -39,7 +39,7 @@ test(`MAX blueprint async progress and separate result: ${scenario}`, async ({ p
     localStorage.setItem('azure-diagram-builder.canvasHintDismissed.v1', '1');
     localStorage.setItem('aiGenerator.mode', 'blueprint');
     localStorage.setItem('azure-diagrams-model-settings', JSON.stringify({
-      version: 3, model: 'gpt-6-astra', reasoningEffort: 'max',
+      version: 3, model: 'gpt-6.2-sol', reasoningEffort: 'max',
     }));
   });
   let id = '';
@@ -106,7 +106,7 @@ test(`MAX blueprint async progress and separate result: ${scenario}`, async ({ p
   });
   await page.goto('/');
   await page.getByRole('tab', { name: 'Create', exact: true }).click();
-  await page.getByRole('button', { name: 'Generate Diagram', exact: true }).click();
+  await page.getByRole('button', { name: 'Advanced generation', exact: true }).click();
   const generator = page.locator('.ai-architecture-modal');
   await generator.getByLabel('Architecture Description or Modification').fill('Create a Functions and Cosmos DB architecture.');
   await generator.getByRole('button', { name: 'Continue to output', exact: true }).click();
@@ -120,7 +120,7 @@ test(`MAX blueprint async progress and separate result: ${scenario}`, async ({ p
   expect(accessibility.violations).toEqual([]);
   expect(posts).toHaveLength(1);
   expect(posts[0].body.reasoning).toEqual({ effort: 'max' });
-  expect(posts[0].body.max_output_tokens).toBe(32000);
+  expect(posts[0].body.max_output_tokens).toBe(64000);
   if (scenario === 'sign-in-expired' || scenario === 'result-expired') {
     let downloads = 0;
     page.on('download', () => downloads++);

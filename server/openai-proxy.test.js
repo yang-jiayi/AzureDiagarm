@@ -4,9 +4,12 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const express = require('express');
 const { MemoryBudgetStore, createBudgetManager } = require('./ai-budget');
-const { createOpenAIProxyRouter, isJsonMediaType } = require('./openai-proxy');
+const { deploymentConfig } = require('./deployment-security');
+const { createOpenAIProxyRouter, createOpenAIExecutor, isJsonMediaType } = require('./openai-proxy');
 
-const alias = 'architecture-astra-production';
+const astraAlias = 'architecture-astra-production';
+const solAlias = 'architecture-sol-production';
+const alias = astraAlias;
 const endpoint = 'https://example.openai.azure.com/';
 const silentLogger = { info() {}, error() {}, warn() {} };
 const jsonResponse = (status, body, headers = {}) => new Response(JSON.stringify(body), {
@@ -23,7 +26,8 @@ async function startServer(t, options = {}) {
   const app = express();
   app.use(express.json({ limit: '12mb' }));
   app.use('/api/openai', createOpenAIProxyRouter({
-    endpoint, astraDeployment: alias, allowedDeployments: new Set([alias]),
+    endpoint, astraDeployment: astraAlias, solDeployment: solAlias,
+    allowedDeployments: new Set([astraAlias, solAlias]),
     apiKey: 'test-only-key', logger: silentLogger, ...options,
   }));
   const server = await new Promise(resolve => {
@@ -47,9 +51,9 @@ for (const [label, overrides, status, code] of [
   ['null model', { body: { model: null, input: 'test' } }, 403, 'deployment_not_allowed'],
   ['non-string model', { body: { model: 42, input: 'test' } }, 403, 'deployment_not_allowed'],
   ['forged model', { body: { model: 'gpt-5.6-sol', input: 'test' } }, 403, 'deployment_not_allowed'],
-  ['literal model is not deployment alias', { body: { model: 'gpt-6-astra', input: 'test' } }, 403, 'deployment_not_allowed'],
+  ['literal model is not deployment alias', { body: { model: 'gpt-6.2-astra', input: 'test' } }, 403, 'deployment_not_allowed'],
   ['chat completions', { apiFormat: 'chat-completions' }, 400, 'invalid_api_format'],
-  ['Anthropic', { apiFormat: 'anthropic-messages' }, 400, 'invalid_api_format'],
+  ['unsupported Messages format', { apiFormat: 'anthropic-messages' }, 400, 'invalid_api_format'],
   ['unknown format', { apiFormat: 'other' }, 400, 'invalid_api_format'],
   ['forged Responses envelope around chat', { body: { model: alias, messages: [] } }, 400, 'invalid_api_format'],
   ['forged Responses envelope around Anthropic', { body: { model: alias, thinking: {} } }, 400, 'invalid_api_format'],
@@ -64,8 +68,6 @@ for (const [label, overrides, status, code] of [
     const post = await startServer(t, {
       apiKey: undefined,
       allowByoAIEndpoints: true,
-      foundryEndpoint: 'https://old.services.ai.azure.com/',
-      allowedFoundryDeployments: new Set(['claude-opus-5']),
       credential: { getToken() { touched.push('credential'); throw new Error('forbidden'); } },
       consumeRateLimit() { touched.push('rate'); return 0; },
       budget: { reserve() { touched.push('reserve'); throw new Error('forbidden'); } },
@@ -81,11 +83,11 @@ for (const [label, overrides, status, code] of [
 }
 
 for (const options of [
-  { astraDeployment: undefined, allowedDeployments: new Set(['gpt-5.6-sol']) },
-  { allowedDeployments: new Set([alias, 'gpt-5.6-sol']) },
+  { solDeployment: undefined, allowedDeployments: new Set(['gpt-5.6-sol']) },
+  { allowedDeployments: new Set([astraAlias, solAlias, 'gpt-5.6-sol']) },
   { allowedDeployments: new Set(['gpt-5.6-sol']) },
   { allowedDeployments: new Set() },
-  { astraDeployment: '../other' },
+  { solDeployment: '../other' },
 ]) {
   test('stale allowlists cannot authorize a legacy deployment or act as implicit Astra configuration', async t => {
     let touched = false;
@@ -95,7 +97,7 @@ for (const options of [
     });
     const response = await post();
     assert.equal(response.status, 503);
-    assert.equal((await response.json()).error.code, 'astra_not_configured');
+    assert.equal((await response.json()).error.code, 'managed_model_not_configured');
     assert.equal(touched, false);
   });
 }
@@ -121,11 +123,80 @@ test('managed identity dispatch uses the configured alias and fixed Responses ro
   assert.equal(captured.init.redirect, 'error');
   const body = JSON.parse(captured.init.body);
   assert.equal(body.model, alias);
-  assert.equal(body.max_output_tokens, 32768);
+  assert.equal(body.max_output_tokens, 64000);
   assert.equal(body.store, false);
   assert.equal(body.stream, false);
   assert.equal((await budget.status('local-development')).usedTokens, 12);
   assert.equal((await budget.status('local-development')).concurrentRequests, 0);
+});
+
+test('managed max output budget reaches the provider and is fully reserved before dispatch', async t => {
+  const budget = manager();
+  let dispatched;
+  const post = await startServer(t, {
+    budget,
+    fetchImpl: async (_url, init) => {
+      dispatched = JSON.parse(init.body);
+      assert.ok((await budget.status('local-development')).usedTokens >= 64000);
+      return jsonResponse(200, { status: 'completed', output_text: '{}', usage: { total_tokens: 50000 } });
+    },
+  });
+  const response = await post(requestBody({
+    body: { model: alias, input: 'offline', max_output_tokens: 64001, reasoning: { effort: 'max' } },
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(dispatched.max_output_tokens, 64000);
+  assert.equal((await budget.status('local-development')).usedTokens, 50000);
+});
+
+test('one max-effort managed image analysis fits the unchanged default daily reservation', async t => {
+  const config = deploymentConfig({});
+  const budget = createBudgetManager({ store: new MemoryBudgetStore(), dailyTokens: config.dailyTokens });
+  let dispatched = false;
+  const post = await startServer(t, {
+    budget,
+    fetchImpl: async () => {
+      dispatched = true;
+      const reserved = (await budget.status('local-development')).usedTokens;
+      assert.ok(reserved > 64000 + 131072, 'reserve the complete output and conservative image allowances');
+      assert.ok(reserved < config.dailyTokens);
+      return jsonResponse(200, { status: 'completed', output_text: '{}', usage: { total_tokens: 100 } });
+    },
+  });
+  const response = await post(requestBody({
+    body: {
+      model: alias, max_output_tokens: 64000, reasoning: { effort: 'max' },
+      input: [{ role: 'user', content: [
+        { type: 'input_text', text: 'Describe this architecture. '.repeat(400) },
+        { type: 'input_image', image_url: 'data:image/png;base64,QUJD' },
+      ] }],
+    },
+  }));
+  assert.equal(response.status, 200);
+  assert.equal(dispatched, true);
+  assert.equal((await budget.status('local-development')).usedTokens, 100);
+});
+
+test('incomplete HTTP 200 is a metered failure without partial output or private diagnostic logs', async t => {
+  const budget = manager();
+  const logs = [];
+  const post = await startServer(t, {
+    budget, logger: { ...silentLogger, warn: value => logs.push(value), info: value => logs.push(value) },
+    fetchImpl: async () => jsonResponse(200, {
+      status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' },
+      output_text: 'private-generated-text',
+      usage: { total_tokens: 37593, output_tokens: 32000, output_tokens_details: { reasoning_tokens: 30744 } },
+    }),
+  });
+  const response = await post();
+  assert.equal(response.status, 502);
+  const result = await response.json();
+  assert.equal(result.error.code, 'ai_output_limit_exceeded');
+  assert.equal(result.error.upstreamStatus, 200);
+  assert.equal((await budget.status('local-development')).usedTokens, 37593);
+  assert.equal((await budget.status('local-development')).concurrentRequests, 0);
+  assert.match(logs.join(''), /"reasoningTokens":30744/);
+  assert.doesNotMatch(JSON.stringify({ result, logs }), /private-generated-text|test prompt|test-only-key|request_succeeded/);
 });
 
 test('managed credential acquisition failures remain distinguishable and do not reserve tokens', async t => {
@@ -285,6 +356,89 @@ test('timeout and client cancellation abort upstream and release shared concurre
   }
   assert.equal((await budget.status('local-development')).concurrentRequests, 0);
   assert.equal(observedAbort, 2);
+});
+
+test('budget reservation timeout returns a timeout and settles a late lease without dispatch', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let resolveReservation;
+  const reservation = new Promise(resolve => { resolveReservation = resolve; });
+  const settlements = [];
+  let dispatched = false;
+  const execute = createOpenAIExecutor({
+    mode: 'public',
+    endpoint,
+    astraDeployment: astraAlias,
+    solDeployment: solAlias,
+    allowedDeployments: new Set([astraAlias, solAlias]),
+    apiKey: 'test-only-key',
+    budget: {
+      reserve: () => reservation,
+      settle: async (identity, lease, usage) => settlements.push({ identity, lease, usage }),
+    },
+    fetchImpl: () => { dispatched = true; throw new Error('must not dispatch'); },
+  });
+  const work = execute({
+    body: requestBody(),
+    accessPrincipal: { id: 'reservation-timeout-user' },
+  }, { timeoutMs: 50 });
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(50);
+
+  const result = await work;
+  assert.equal(result.status, 504);
+  assert.equal(result.body.error.code, 'ai_budget_timeout');
+
+  const lease = { id: 'late-reservation' };
+  resolveReservation(lease);
+  for (let attempt = 0; settlements.length === 0 && attempt < 10; attempt += 1) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.deepEqual(settlements, [{
+    identity: 'reservation-timeout-user',
+    lease,
+    usage: 0,
+  }]);
+  assert.equal(dispatched, false);
+});
+
+test('client cancellation during budget reservation settles a late lease without dispatch', async () => {
+  let resolveReservation;
+  const reservation = new Promise(resolve => { resolveReservation = resolve; });
+  const settlements = [];
+  let dispatched = false;
+  const execute = createOpenAIExecutor({
+    mode: 'public',
+    endpoint,
+    astraDeployment: astraAlias,
+    solDeployment: solAlias,
+    allowedDeployments: new Set([astraAlias, solAlias]),
+    apiKey: 'test-only-key',
+    budget: {
+      reserve: () => reservation,
+      settle: async (identity, lease, usage) => settlements.push({ identity, lease, usage }),
+    },
+    fetchImpl: () => { dispatched = true; throw new Error('must not dispatch'); },
+  });
+  const controller = new AbortController();
+  const work = execute({
+    body: requestBody(),
+    accessPrincipal: { id: 'reservation-cancel-user' },
+  }, { signal: controller.signal });
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+
+  await work;
+  const lease = { id: 'late-cancel-reservation' };
+  resolveReservation(lease);
+  for (let attempt = 0; settlements.length === 0 && attempt < 10; attempt += 1) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.deepEqual(settlements, [{
+    identity: 'reservation-cancel-user',
+    lease,
+    usage: 0,
+  }]);
+  assert.equal(dispatched, false);
 });
 
 for (const body of [

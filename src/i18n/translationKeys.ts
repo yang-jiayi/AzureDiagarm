@@ -496,7 +496,7 @@ export const translationKeys = [
   "Pricing term",
   "Pricing Types",
   "Problem:",
-  "Production-ready Bicep templates for automated infrastructure deployment. Deploy with:",
+  "Starter Bicep templates for review. This app does not deploy to Azure. When ready, you can deploy with:",
   "Project",
   "Project name",
   "Prompt:",
@@ -742,7 +742,7 @@ export const translationKeys = [
   "Previous-generation reasoning model for complex architectures",
   "Alternative model",
   "The selected model may not support image analysis. Choose a vision-capable model in AI settings.",
-  "The selected model may not support image analysis. Try using GPT-6 Astra.",
+  "The selected model may not support image analysis. Try using GPT-6.2 Astra / GPT-6.2 Sol.",
   "See estimated monthly cost across 9 Azure regions with per‑service breakdowns, and export CSV / multi‑format cost reports.",
   "PNG, JPG, GIF, WebP up to 8MB"
 ] as const;
