@@ -24,7 +24,6 @@ export default function Dashboard() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setError('');
     Promise.all([fetchOverview(range, controller.signal), fetchInsights(range, controller.signal)])
       .then(([nextOverview, nextInsights]) => { setOverview(nextOverview); setInsights(nextInsights); })
       .catch((reason: Error) => { if (reason.name !== 'AbortError') setError(reason.message); });
@@ -38,7 +37,7 @@ export default function Dashboard() {
 
   const title = navigation.find(([id]) => id === view)?.[1] || 'Overview';
   return <div className="app-shell"><aside className="sidebar"><div className="brand-mark"><Boxes size={20} /><span>AADB</span></div><nav aria-label="Analytics views">{navigation.map(([id, label, Icon]) => <button aria-label={label} title={label} className={`nav-item ${view === id ? 'active' : ''}`} key={id} onClick={() => setView(id)}><Icon size={18} /><span>{label}</span></button>)}</nav><div className="sidebar-foot">Product intelligence<br /><strong>Telemetry v2</strong></div></aside><main>
-    <header className="topbar"><div><p className="eyebrow">Azure Architecture Diagram Builder</p><h1>{title}</h1></div><div className="topbar-actions"><div className="segmented" aria-label="Time range">{ranges.map((item) => <button className={range === item ? 'selected' : ''} key={item} onClick={() => setRange(item)}>{item}</button>)}</div><button className="icon-button" title="Refresh analytics" onClick={() => setRefreshKey((value) => value + 1)}><RefreshCw size={18} /></button></div></header>
+    <header className="topbar"><div><p className="eyebrow">Azure Architecture Diagram Builder</p><h1>{title}</h1></div><div className="topbar-actions"><div className="segmented" aria-label="Time range">{ranges.map((item) => <button className={range === item ? 'selected' : ''} key={item} onClick={() => { if (range !== item) { setError(''); setRange(item); } }}>{item}</button>)}</div><button className="icon-button" title="Refresh analytics" onClick={() => { setError(''); setRefreshKey((value) => value + 1); }}><RefreshCw size={18} /></button></div></header>
     {overview?.notices.map((notice) => <div className="notice" key={notice}>{notice}</div>)}{error && <div className="error-state">{error}</div>}
     {!overview || !insights ? <div className="loading-state">Loading analytics...</div> : <ViewContent view={view} overview={overview} insights={insights} feedback={feedback} range={range} onEnhanced={(items) => setInsights({ ...insights, recommendations: items })} />}
   </main></div>;
