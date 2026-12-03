@@ -26,6 +26,17 @@ Sketch a Microsoft cloud architecture, review its design and estimated cost, the
 
 For an agent or IDE rather than a browser, see the [Model Context Protocol (MCP) tool reference](mcp-server/TOOLS.md). It covers the service catalog, design validation, pricing, rendering, and template generation.
 
+<details>
+<summary>Ignite 2026 product icons and attribution</summary>
+
+The palette includes **Fabric Apps**, **Foundry IQ**, **Azure HorizonDB**, and **Fabric HorizonDB**. Fabric Apps reuses its official Fabric icon; Foundry IQ and Azure HorizonDB use official Azure icons. Fabric HorizonDB uses a **generic PostgreSQL symbol**, not a HorizonDB product logo.
+
+**Microsoft IQ, Work IQ, Fabric IQ, and Web IQ** use locally made generic concept symbols, each marked **Unofficial** in the palette. They are not Microsoft product logos; the Ignite announcement provided product names, not an icon license. No IQ product-page marketing imagery is redistributed.
+
+Microsoft icon artwork is not covered by this repository's MIT license. Use each icon set only under its own terms. See the [icon licensing guide](Azure_Public_Service_Icons/ICON-LICENSING.md) and [Ignite 2026 icon review](Azure_Public_Service_Icons/IGNITE-2026-ICON-REVIEW-ja.md).
+
+</details>
+
 <a name="-getting-started"></a>
 
 ## Getting started
@@ -134,7 +145,7 @@ flowchart TD
 Ordinary access comes from the `AzureDiagarm.User` app role assigned to the `AzureDiagarmUsers` Entra group, or from the existing application email allowlist. Only the separately configured administrator account has in-app admin rights. The hosted API uses managed identity and enforces shared budgets across replicas. See [access and authentication](DOCS/APP-ACCESS-AND-AUTH.md) and [server security controls](server/SECURITY.md).
 
 > [!IMPORTANT]
-> Merging a reviewed change into `main` starts the [protected release workflow](.github/workflows/azurediagarm-sync-deploy.yml). Deployment requires approval in the GitHub `production` environment. Manual dispatch on `main` is for **upstream synchronization only**, not an ordinary release or rollback. Do not use `azd` or local deployment scripts as substitutes.
+> Merging a reviewed change into `main` starts the [protected release workflow](.github/workflows/azurediagarm-sync-deploy.yml). Deployment is gated by required reviewer approval in the GitHub `production` environment. Manual dispatch on `main` is for **upstream synchronization only**, not an ordinary release or rollback. Do not use `azd` or local deployment scripts as substitutes.
 
 The workflow checks the target, current `main` commit, and managed model identities before updating the Container Apps revision. Use the [production runbook](deployment/azurediagarm/README.md) for prerequisites, verification, and safe retries.
 
