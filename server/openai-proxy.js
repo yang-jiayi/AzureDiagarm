@@ -195,6 +195,7 @@ function createOpenAIExecutor(options) {
   const {
     endpoint,
     astraDeployment,
+    solDeployment,
     credential,
     apiKey,
     allowedDeployments = new Set(),
@@ -228,11 +229,11 @@ function createOpenAIExecutor(options) {
         return sendError(responseHeaders, error.status, requestId, { source: 'proxy', code: error.code, message: error.message });
       }
     }
-    if (apiFormat !== 'responses' && !(byoConfig && apiFormat === 'chat-completions')) {
+    if (byoConfig ? !['responses', 'chat-completions'].includes(apiFormat) : apiFormat !== 'responses') {
       return sendError(responseHeaders, 400, requestId, {
         source: 'proxy',
         code: 'invalid_api_format',
-        message: byoConfig ? "apiFormat must be 'responses' or 'chat-completions'." : 'Managed GPT-6 Astra requires the Responses API.',
+        message: 'The request format must match the selected managed model or BYO connection.',
       });
     }
 
@@ -244,12 +245,18 @@ function createOpenAIExecutor(options) {
       });
     }
 
-    const managedConfigured = Boolean(endpoint || astraDeployment || allowedDeployments.size || apiKey);
-    if ((!byoConfig || managedConfigured) && (!DEPLOYMENT_NAME_RE.test(astraDeployment || '')
-      || allowedDeployments.size !== 1 || !allowedDeployments.has(astraDeployment))) {
+    const managedConfigured = Boolean(endpoint || astraDeployment || solDeployment || allowedDeployments.size || apiKey);
+    if ((!byoConfig || managedConfigured) && (
+      !DEPLOYMENT_NAME_RE.test(astraDeployment || '')
+      || !DEPLOYMENT_NAME_RE.test(solDeployment || '')
+      || astraDeployment === solDeployment
+      || allowedDeployments.size !== 2
+      || !allowedDeployments.has(astraDeployment)
+      || !allowedDeployments.has(solDeployment)
+    )) {
       return sendError(responseHeaders, 503, requestId, {
-        source: 'proxy', code: 'astra_not_configured',
-        message: 'Configure the explicit GPT-6 Astra deployment and its identical singleton allowlist.',
+        source: 'proxy', code: 'managed_model_not_configured',
+        message: 'Configure both managed model deployments and their exact allowlist.',
       });
     }
     if (byoConfig && (typeof deployment !== 'string' || !BYO_MODEL_NAME_RE.test(deployment))) {
@@ -257,10 +264,10 @@ function createOpenAIExecutor(options) {
         source: 'proxy', code: 'invalid_deployment_name', message: 'A valid, explicit custom model or deployment ID is required.',
       });
     }
-    if (!byoConfig && deployment !== astraDeployment) {
+    if (!byoConfig && ![astraDeployment, solDeployment].includes(deployment)) {
       return sendError(responseHeaders, 403, requestId, {
         source: 'proxy', code: 'deployment_not_allowed',
-        message: 'Only the configured GPT-6 Astra deployment is allowed.',
+        message: 'Only the configured model deployment and matching API format are allowed.',
       });
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -278,9 +285,9 @@ function createOpenAIExecutor(options) {
       });
     }
     let managedEndpoint;
-    try { if (managedConfigured) managedEndpoint = normalizeManagedEndpoint(endpoint); } catch {
+    try { if (!byoConfig || managedConfigured) managedEndpoint = normalizeManagedEndpoint(endpoint); } catch {
       return sendError(responseHeaders, 503, requestId, {
-        source: 'proxy', code: 'proxy_not_configured', message: 'The managed Azure OpenAI endpoint is not configured correctly.',
+        source: 'proxy', code: 'proxy_not_configured', message: 'The managed AI endpoint is not configured correctly.',
       });
     }
 
@@ -298,6 +305,13 @@ function createOpenAIExecutor(options) {
       });
     }
 
+    if (!byoConfig && body.reasoning?.effort !== undefined
+      && !['low', 'medium', 'high', 'xhigh', 'max'].includes(body.reasoning.effort)) {
+      return sendError(responseHeaders, 400, requestId, {
+        source: 'proxy', code: 'invalid_api_format',
+        message: 'GPT-6.2 Astra and GPT-6.2 Sol require low, medium, high, xhigh or max reasoning effort.',
+      });
+    }
     const upstreamBody = { ...body };
     // Complete responses only: stored inputs, remote tools and multiple
     // generations have unbounded or unobservable usage.
@@ -316,7 +330,7 @@ function createOpenAIExecutor(options) {
     const outputField = apiFormat === 'responses' ? 'max_output_tokens'
       : (Object.hasOwn(body, 'max_completion_tokens') ? 'max_completion_tokens' : 'max_tokens');
     upstreamBody[outputField] = Math.floor(Math.min(
-      Math.max(Number(upstreamBody[outputField]) || 1, 1), 32768,
+      Math.max(Number(upstreamBody[outputField]) || 1, 1), byoConfig ? 32768 : 64000,
     ));
 
     const retryAfter = await awaitWithSignal(Promise.resolve(consumeRateLimit(req)), signal);
@@ -358,7 +372,7 @@ function createOpenAIExecutor(options) {
         return sendError(responseHeaders, 502, requestId, {
           source: 'credential',
           code: 'credential_acquisition_failed',
-          message: 'The server could not acquire an Azure OpenAI credential.',
+          message: 'The server could not acquire an Azure AI credential.',
         });
       }
     }
@@ -402,8 +416,9 @@ function createOpenAIExecutor(options) {
           });
           lease = await awaitWithSignal(reserving, controller.signal);
         } catch (error) {
-          const status = error.status || 503;
-          const code = error.code || 'ai_budget_unavailable';
+          const timedOut = controller.signal.aborted && controller.signal.reason?.name === 'TimeoutError';
+          const status = timedOut ? 504 : error.status || 503;
+          const code = timedOut ? 'ai_budget_timeout' : error.code || 'ai_budget_unavailable';
           const retryAfterSeconds = error.retryAfter || 5;
           responseHeaders['Retry-After'] = String(retryAfterSeconds);
           logEvent(logger, status >= 500 ? 'error' : 'warn', {
@@ -412,7 +427,9 @@ function createOpenAIExecutor(options) {
           });
           return sendError(responseHeaders, status, requestId, {
             source: 'budget', code,
-            message: error.status ? error.message : 'AI budget is unavailable. Try again shortly.',
+            message: timedOut
+              ? 'The request timed out while reserving its AI budget. Try again shortly.'
+              : error.status ? error.message : 'AI budget is unavailable. Try again shortly.',
           });
         }
       } else if (mode === 'public') {
@@ -596,6 +613,29 @@ function createOpenAIExecutor(options) {
         throw new Error('The AI response echoed a connection credential.');
       }
       usage = actualUsage(payload);
+      if (apiFormat === 'responses'
+        && ((payload.status !== undefined && payload.status !== 'completed') || payload.incomplete_details)) {
+        const reason = payload.incomplete_details?.reason;
+        const code = reason === 'max_output_tokens' ? 'ai_output_limit_exceeded'
+          : reason === 'content_filter' ? 'content_filtered' : 'ai_response_incomplete';
+        const safeTokens = value => Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+        logEvent(logger, 'warn', {
+          event: code, requestId, deployment: loggedDeployment, apiFormat, provider,
+          upstreamStatus: upstream.status, upstreamRequestId, durationMs: Date.now() - startedAt,
+          responseStatus: ['incomplete', 'failed', 'cancelled', 'queued', 'in_progress'].includes(payload.status)
+            ? payload.status : 'unknown',
+          incompleteReason: ['max_output_tokens', 'content_filter'].includes(reason) ? reason : 'unknown',
+          outputTokens: safeTokens(payload.usage?.output_tokens),
+          reasoningTokens: safeTokens(payload.usage?.output_tokens_details?.reasoning_tokens),
+        });
+        return sendError(responseHeaders, 502, requestId, {
+          source: upstreamSource, code, upstreamStatus: upstream.status, upstreamRequestId,
+          message: code === 'ai_output_limit_exceeded'
+            ? 'The AI model exhausted its output budget, including reasoning, before finishing. Use a smaller scope or a lower reasoning level.'
+            : code === 'content_filtered' ? 'The AI provider content policy rejected the request. Revise the prompt and try again.'
+              : 'The AI provider did not complete the response. No partial result was applied. Please try again.',
+        });
+      }
     }
     catch {
       logEvent(logger, 'error', { event: 'invalid_upstream_response', requestId });

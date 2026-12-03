@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { chromium, type Browser, type Page } from 'playwright';
+import { buildDiagramChanges } from '../src/services/diagramChanges';
 
 let browser: Browser;
 let script: string;
@@ -10,29 +11,31 @@ const modelSettingsScripts = new Map<string, string>();
 before(async () => {
   const mocks: Record<string, string> = {
     modelSettingsStore: `
-      const settings = {model:'gpt-6-astra', reasoningEffort:'none'};
+      const settings = {model:'gpt-6.2-sol', reasoningEffort:'low'};
       export const useModelSettings = () => [window.h.settings ?? settings];
       export const getModelSettings = () => settings;
       export const getModelSettingsForFeature = feature => ({
         ...(window.h.settings ?? settings), ...window.h.settings?.featureOverrides?.[feature],
       });
-      export const getAvailableModels = () => window.h.configured === false ? [] : ['gpt-6-astra'];
+      export const getAvailableModels = () => window.h.configured === false ? [] : ['gpt-6.2-astra', 'gpt-6.2-sol'];
+      export const isModelType = value => value === 'gpt-6.2-astra' || value === 'gpt-6.2-sol';
       export const MODEL_CONFIG = {
-        'gpt-6-astra': {displayName:'GPT-6 Astra', apiFormat:'responses', isReasoning:true, maxCompletionTokens:32000}
+        'gpt-6.2-astra': {displayName:'GPT-6.2 Astra', apiFormat:'responses', isReasoning:true, maxCompletionTokens:32000},
+        'gpt-6.2-sol': {displayName:'GPT-6.2 Sol', apiFormat:'responses', isReasoning:true, maxCompletionTokens:32000}
       };
-      export const FEATURE_CONFIG = {architectureGeneration:{displayName:'Topology',recommendedModel:'gpt-6-astra'},blueprint:{displayName:'Blueprint',recommendedModel:'gpt-6-astra'}};
+      export const FEATURE_CONFIG = {architectureGeneration:{displayName:'Topology',recommendedModel:'gpt-6.2-sol'},blueprint:{displayName:'Blueprint',recommendedModel:'gpt-6.2-sol'}};
       export class AIModelConfigurationError extends Error {
         constructor(code, message) { super(message); this.name='AIModelConfigurationError'; this.code=code; this.source='client'; this.retryable=false; }
       }
       export const isModelAvailable = () => window.h.configured !== false;
       export const getDeploymentName = () => {
-        if(!isModelAvailable()) throw new AIModelConfigurationError('astra_not_configured','GPT-6 Astra is not configured.');
-        return 'test-gpt-6-astra';
+        if(!isModelAvailable()) throw new AIModelConfigurationError('managed_model_not_configured','GPT-6.2 Sol is not configured.');
+        return 'test-gpt-6.2-sol';
       };
       export const updateFeatureOverride = () => {};
-      export const getSupportedReasoningEfforts = () => ['none','max'];
+      export const getSupportedReasoningEfforts = () => ['low','medium','high','xhigh','max'];
       export const getReasoningEffortLabel = x => x;
-      export const isReasoningEffort = value => ['none','minimal','low','medium','high','xhigh','max'].includes(value);
+      export const isReasoningEffort = value => ['low','medium','high','xhigh','max'].includes(value);
     `,
     LanguageContext: `export const useLanguage = () => ({language:window.h.language ?? 'en',t:x=>x,translate:x=>x});`,
     byoAISettingsStore: `
@@ -54,17 +57,17 @@ before(async () => {
     `,
     aiModelRuntime: `
       export const getEffectiveAIModelInfo = feature => {
-        const settings={model:'gpt-6-astra',reasoningEffort:'none',...window.h.settings,
+        const settings={model:'gpt-6.2-sol',reasoningEffort:'low',...window.h.settings,
           ...window.h.settings?.featureOverrides?.[feature]};
-        return window.h.connectionInfo ?? {source:'managed',model:'gpt-6-astra',displayName:'GPT-6 Astra',
+        return window.h.connectionInfo ?? {source:'managed',model:settings.model,displayName:settings.model==='gpt-6.2-astra'?'GPT-6.2 Astra':'GPT-6.2 Sol',
           reasoningEffort:settings.reasoningEffort,apiFormat:'responses',isReasoning:true,
           supportsVision:true,maxCompletionTokens:32000,ready:window.h.configured!==false,
-          ...(window.h.configured===false?{code:'astra_not_configured'}:{})};
+          ...(window.h.configured===false?{code:'managed_model_not_configured'}:{})};
       };
       export const captureRuntimeModelOverride = feature => {
         const info=getEffectiveAIModelInfo(feature);
         if(!info.ready) throw new Error('The selected AI connection is not ready.');
-        return {model:'gpt-6-astra',reasoningEffort:info.reasoningEffort,
+        return {model:info.model,reasoningEffort:info.reasoningEffort,
           connection:Object.freeze({...info,feature,revision:window.h.connectionRevision??0})};
       };
       export const assertCapturedAIConnectionCurrent = () => {};
@@ -131,7 +134,7 @@ before(async () => {
           const release = () => { if(budgetedBoth && !released) {released=true;h.inFlight--;} };
           signal?.addEventListener('abort',release,{once:true});
           const metrics={totalTokens:1,completionTokens:1,promptTokens:0,elapsedTimeMs:1};
-          const value = {services:[],connections:[],groups:[],components:[],zones:[],metrics};
+          const value = {services:[],connections:[],groups:[],components:[],zones:[],metrics,...h.generatedArchitecture};
           let request;
           if(h.rateLimits[kind] > 0) {
             h.rateLimits[kind]--;
@@ -162,6 +165,10 @@ before(async () => {
           : h.dispatch(kind,signal,prompt,override);
         const apply = (...args) => {
           h.applies.push(args);
+          if(h.applyFailures>0) {
+            h.applyFailures--;
+            return Promise.reject(new Error('Failed to fetch dynamically imported module: /assets/old-layout.js'));
+          }
           if(h.deferReview) return new Promise(resolve => {
             h.finishReview=resolve;
             args.at(-1)?.addEventListener('abort',()=>resolve(false),{once:true});
@@ -176,12 +183,18 @@ before(async () => {
           else if(h.surface==='review') {
             const n=id=>({id,position:{x:0,y:0},data:{label:id}});
             h.changeSet ||= buildDiagramChanges({nodes:[n('a')],edges:[]},{nodes:[n('a'),n('b')],edges:[{id:'e',source:'a',target:'b'}]});
-            root.render(<Review changeSet={h.changeSet} error={h.reviewError} onApply={graph=>{
+            root.render(<Review changeSet={h.changeSet} error={h.reviewError}
+              onSelectionChange={changes=>{h.selectedChangeIds=changes.map(change=>change.id);}}
+              onApply={graph=>{
               h.reviewAttempts++;
               if(h.snapshotError) {h.reviewError='Snapshot failed; your diagram was not changed.'; h.render(); return;}
               h.reviewError=''; h.reviewed.push(graph); h.render();
             }} onCancel={()=>h.cancelled++}/>);
           } else root.render(<Generator onGenerate={apply} currentArchitecture={currentArchitecture}
+            onPrepareTopology={async()=>{
+              h.preparations++;
+              if(h.preparationFailure) throw new Error(h.preparationFailure);
+            }}
             onReferenceArchitecture={()=>h.references++} onBlueprintArchitecture={()=>h.blueprints++}/>);
         };
         h.commitRender = () => flushSync(h.render);
@@ -209,7 +222,10 @@ before(async () => {
     VITE_AZURE_OPENAI_DEPLOYMENT_GPT56LUNA: 'gpt-5.6-luna',
   };
   const environments: Record<string, Record<string, string>> = {
-    astra: { ...legacyDeployments, VITE_AZURE_OPENAI_ENDPOINT: 'https://example.openai.azure.com', VITE_AZURE_OPENAI_DEPLOYMENT_GPT6ASTRA: 'gpt-6-astra' },
+    dual: { VITE_AZURE_OPENAI_ENDPOINT: 'https://example.openai.azure.com',
+      VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA: 'astra-alias', VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL: 'sol-alias' },
+    astra: { ...legacyDeployments, VITE_AZURE_OPENAI_ENDPOINT: 'https://example.openai.azure.com',
+      VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA: 'astra-alias', VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL: 'sol-alias' },
     legacy: { ...legacyDeployments, VITE_AZURE_OPENAI_ENDPOINT: 'https://example.openai.azure.com' },
     none: {},
   };
@@ -341,7 +357,8 @@ async function setup(t: { after: (fn: () => Promise<void>) => void }, config: Re
       budgetLimit: 2, budgetExternal: 0, budgetReads: [], budgetFailure: null, deferBudget: false, budgetPending: [],
       inFlight: 0, peakRequests: 0, dispatchViolations: 0, contentionRemaining: 0,
       rateLimits: {}, failureCodes: {}, failureSources: {}, failureStatuses: {},
-      useRatePolicy: false, retryAfterMs: 60_000, ...config,
+      useRatePolicy: false, retryAfterMs: 60_000,
+      preparations: 0, preparationFailure: null, applyFailures: 0, ...config,
     };
   }, config);
   await page.addScriptTag({ content: script });
@@ -405,6 +422,69 @@ async function finish(page: Page, kind: string, error?: string) {
     else pending.resolve();
   }, { kind, error });
 }
+
+for (const mode of ['topology', 'both']) {
+  test(`${mode} checks layout readiness before any paid AI request`, async t => {
+    const page = await setup(t, { mode, preparationFailure: 'Layout files are unavailable. Reload before generating.' });
+    await generate(page);
+    await page.getByRole('alert').waitFor();
+    assert.match(await page.getByRole('alert').innerText(), /Layout files are unavailable/);
+    assert.deepEqual(await page.evaluate(() => ({
+      calls: (window as any).h.calls.length, preparations: (window as any).h.preparations,
+    })), { calls: 0, preparations: 1 });
+  });
+}
+
+test('a completed topology survives layout failure, can be downloaded, and retries only the preview', async t => {
+  const page = await setup(t, { applyFailures: 1, accepted: true, generatedArchitecture: {
+    services: [{ id: 'compute', name: 'Azure Functions', type: 'Azure Functions', category: 'compute' }],
+    connections: [], groups: [],
+  } });
+  await generate(page);
+  const retry = page.getByRole('button', { name: 'Retry preview (no AI request)', exact: true });
+  await retry.waitFor();
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download generated topology', exact: true }).click();
+  const download = await downloading;
+  assert.equal(download.suggestedFilename(), 'generated-topology.json');
+  const stream = await download.createReadStream();
+  assert.ok(stream);
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  const saved = JSON.parse(Buffer.concat(chunks).toString());
+  assert.equal(saved.format, 'azurediagarm-ai-architecture');
+  assert.equal(saved.metadata.prompt, 'Add a secure web application');
+  assert.equal(saved.services[0].id, 'compute');
+  assert.equal(saved.metrics.totalTokens, 1);
+  assert.equal(saved.connection, undefined);
+  await retry.click();
+  await page.waitForFunction(() => (window as any).h.applies.length === 2);
+  assert.deepEqual(await page.evaluate(() => ({
+    calls: (window as any).h.calls.length,
+    sameResult: (window as any).h.applies[0][0] === (window as any).h.applies[1][0],
+    revisions: (window as any).h.applies.map((args: any[]) => args[4]),
+  })), { calls: 1, sameResult: true, revisions: [7, 7] });
+  assert.equal(await page.getByRole('button', { name: 'Download generated topology', exact: true }).count(), 0);
+});
+
+test('retained topology recovery never overwrites a diagram edited after the failed preview', async t => {
+  const page = await setup(t, { applyFailures: 1 });
+  await generate(page);
+  const retry = page.getByRole('button', { name: 'Retry preview (no AI request)', exact: true });
+  await retry.waitFor();
+  await page.evaluate(() => {
+    const h = (window as any).h;
+    h.nodes = [{ id: 'external-edit', position: { x: 0, y: 0 }, data: { label: 'Preserve me' } }];
+    h.revision = 8;
+    h.commitRender();
+  });
+  await retry.click();
+  await page.waitForFunction(() => document.querySelector('[role="alert"]')?.textContent?.includes('diagram changed'));
+  assert.deepEqual(await page.evaluate(() => ({
+    calls: (window as any).h.calls.length, applies: (window as any).h.applies.length,
+    nodes: (window as any).h.nodes.map((node: any) => node.id),
+  })), { calls: 1, applies: 1, nodes: ['external-edit'] });
+});
 
 test('async generation progress shows the real stage and elapsed time; stale callbacks cannot update a retry', async t => {
   const page = await setup(t, { mode: 'both', deferKinds: ['manifest'] });
@@ -517,7 +597,7 @@ for (const parallel of [true, false]) {
 
 const astraMaxBoth = {
   mode: 'both', parallel: true, accepted: true, useRatePolicy: true,
-  settings: { model: 'gpt-6-astra', reasoningEffort: 'max' },
+  settings: { model: 'gpt-6.2-sol', reasoningEffort: 'max' },
 };
 
 test('Both/parallel/Astra MAX waits for provider capacity without replaying a completed topology', async t => {
@@ -543,7 +623,7 @@ test('Both/parallel/Astra MAX waits for provider capacity without replaying a co
   });
   assert.deepEqual(state, {
     calls: ['manifest', 'topology', 'blueprint', 'blueprint'],
-    settings: Array.from({ length: 4 }, () => ['gpt-6-astra', 'max']),
+    settings: Array.from({ length: 4 }, () => ['gpt-6.2-sol', 'max']),
     applies: 1, blueprints: 1, violations: 0,
   });
 });
@@ -656,7 +736,7 @@ test('cancelling a rate-limited missing-output retry keeps accepted work and ret
     return {
       calls: h.calls.map((call: any) => call.kind), applies: h.applies.length, blueprints: h.blueprints,
       samePrompt: h.calls.filter((call: any) => call.kind === 'blueprint').every((call: any) => call.prompt === h.calls[0].prompt),
-      sameSettings: h.calls.every((call: any) => call.override.model === 'gpt-6-astra' && call.override.reasoningEffort === 'max'),
+      sameSettings: h.calls.every((call: any) => call.override.model === 'gpt-6.2-sol' && call.override.reasoningEffort === 'max'),
     };
   }), {
     calls: ['manifest', 'topology', 'blueprint', 'blueprint', 'blueprint'],
@@ -798,6 +878,44 @@ test('chat summaries and follow-ups describe only the accepted graph', async t =
   assert.deepEqual(await page.evaluate(() => (window as any).h.followupInputs[0].services), ['SQL']);
 });
 
+test('starter suggestions draft prompts without sending them', async t => {
+  const page = await setup(t, { surface: 'chat' });
+  const starter = page.locator('.arch-chat-empty .arch-chat-chip').first();
+  const prompt = await starter.innerText();
+  await starter.click();
+  assert.equal(await page.locator('textarea').inputValue(), prompt);
+  assert.equal(await page.evaluate(() => (window as any).h.calls.length), 0);
+  assert.equal(await page.locator('.arch-chat-msg-user').count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Send' }).isEnabled(), true);
+});
+
+test('follow-up and AI idea suggestions require explicit send', async t => {
+  const page = await setup(t, {
+    surface: 'chat',
+    nodes: [{ id: 'existing', type: 'azureNode', position: { x: 0, y: 0 }, data: { label: 'Existing service' } }],
+    accepted: true,
+    acceptedNodes: [{ id: 'existing', type: 'azureNode', position: { x: 0, y: 0 }, data: { label: 'Existing service' } }],
+  });
+  await page.locator('textarea').fill('Review the architecture');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await page.locator('.arch-chat-msg-assistant').waitFor();
+
+  const followUp = page.locator('.arch-chat-chip-followup').first();
+  await followUp.waitFor();
+  const prompt = await followUp.innerText();
+  await followUp.click();
+  assert.equal(await page.locator('textarea').inputValue(), prompt);
+  assert.equal(await page.evaluate(() => (window as any).h.calls.length), 1);
+  assert.equal(await page.locator('.arch-chat-msg-user').count(), 1);
+
+  await page.getByRole('button', { name: 'Suggest an idea' }).click();
+  await page.locator('textarea').waitFor();
+  await page.waitForFunction(() => (document.querySelector('textarea') as HTMLTextAreaElement).value === 'Add monitoring');
+  assert.equal(await page.locator('textarea').inputValue(), 'Add monitoring');
+  assert.equal(await page.evaluate(() => (window as any).h.calls.length), 1);
+  assert.equal(await page.locator('.arch-chat-msg-user').count(), 1);
+});
+
 test('chat cancellation during pending review and unmount reaches the parent callback', async t => {
   const page = await setup(t, { surface: 'chat', deferReview: true });
   await page.locator('textarea').fill('Add SQL');
@@ -905,6 +1023,26 @@ test('review defaults to all, blocks invalid subsets, and applies exactly the ch
     'a void onApply callback must not close the parent-controlled review');
 });
 
+test('review does not select deletions by default and reports selection changes', async t => {
+  const node = (id: string) => ({ id, position: { x: 0, y: 0 }, data: { label: id } });
+  const changeSet = buildDiagramChanges(
+    { nodes: [node('remove-me'), node('keep-me')], edges: [{ id: 'remove-edge', source: 'remove-me', target: 'keep-me' }] },
+    { nodes: [node('keep-me')], edges: [] },
+  );
+  const page = await setup(t, { surface: 'review', changeSet });
+  const dialog = page.getByRole('dialog', { name: 'Review AI changes' });
+  const checkboxes = dialog.getByRole('checkbox');
+  assert.equal(await checkboxes.count(), 2);
+  assert.equal(await checkboxes.nth(0).isChecked(), false);
+  assert.equal(await checkboxes.nth(1).isChecked(), false);
+  await page.waitForFunction(() => Array.isArray((window as any).h.selectedChangeIds));
+  assert.deepEqual(await page.evaluate(() => (window as any).h.selectedChangeIds), []);
+  await checkboxes.nth(0).check();
+  await page.waitForFunction(() => (window as any).h.selectedChangeIds.length === 1);
+  const selectedIds = await page.evaluate(() => (window as any).h.selectedChangeIds);
+  assert.deepEqual(selectedIds, [changeSet.changes[0].id]);
+});
+
 test('review retains selection after parent snapshot failure and can retry the same proposal', async t => {
   const page = await setup(t, { surface: 'review', snapshotError: true });
   const dialog = page.getByRole('dialog', { name: 'Review AI changes' });
@@ -967,6 +1105,9 @@ for (const language of ['en', 'ja']) {
       },
     });
     const dialog = page.getByRole('dialog');
+    assert.match(await dialog.innerText(), language === 'ja'
+      ? /独立して検証されていません/
+      : /not been independently validated/);
     await page.setViewportSize({ width: 390, height: 844 });
     await addComponentStyles(page, 'AIChangeReview');
     await page.evaluate(() => {
@@ -1017,34 +1158,88 @@ const savedBYO = {
   baseUrl: 'https://api.openai.com/v1', apiFormat: 'responses', reasoningEffort: 'max',
 };
 
+test('shared managed connection label remains honest when feature selection differs from the default', async t => {
+  const page = await setupModelSettings(t, 'dual', { initialSettings: {
+    model: 'gpt-6.2-sol', reasoningEffort: 'low',
+    featureOverrides: { architectureGeneration: { model: 'gpt-6.2-astra', reasoningEffort: 'high' },
+      blueprint: { model: 'gpt-6.2-sol', reasoningEffort: 'none' } },
+  } });
+  assert.match(await page.locator('.model-popover-label').innerText(), /GPT-6.2 Astra/);
+  const choice = page.getByRole('combobox', { name: 'AI connection', exact: true }).locator('option:checked');
+  assert.equal(await choice.innerText(), 'Managed models (per-feature settings)');
+  assert.doesNotMatch(await choice.innerText(), /GPT-6\.2 Astra|GPT-6\.2 Sol/);
+  assert.equal(await page.evaluate(() => (window as any).h.getEffectiveAIModelInfo('architectureGeneration').model), 'gpt-6.2-astra');
+  assert.equal(await page.evaluate(() => (window as any).h.getEffectiveAIModelInfo('blueprint').model), 'gpt-6.2-sol');
+});
+
+test('unsupported saved Sol None normalizes before per-feature reasoning inheritance', async t => {
+  const page = await setupModelSettings(t, 'dual', { initialSettings: {
+    model: 'gpt-6.2-sol', reasoningEffort: 'none',
+    featureOverrides: { blueprint: { model: 'gpt-6.2-astra' } },
+  } });
+  await openModelGuidance(page);
+  const effort = page.getByRole('combobox', { name: 'Blueprint Diagrams - Reasoning effort', exact: true });
+  assert.equal(await effort.locator('option:checked').innerText(), 'Default (Low)');
+  assert.equal(await page.evaluate(() => (window as any).h.getModelSettings().reasoningEffort), 'low');
+  assert.equal(await page.evaluate(() => (window as any).h.getEffectiveAIModelInfo('blueprint').reasoningEffort), 'low');
+  assert.equal(await page.getByRole('group', { name: 'Default reasoning' })
+    .getByRole('button', { name: 'None', exact: true }).count(), 0);
+});
+
+for (const language of ['en', 'ja'] as const) {
+  test(`dual managed selector keeps Astra and per-feature Sol explicit in ${language}`, async t => {
+    const page = await setupModelSettings(t, 'dual');
+    await page.evaluate(language => (window as any).h.setLanguage(language), language);
+    await openModelGuidance(page);
+    const selector = page.getByRole('combobox', { name: language === 'ja' ? '管理対象モデル' : 'Managed model', exact: true });
+    await selector.selectOption('gpt-6.2-astra');
+    assert.equal(await page.evaluate(() => (window as any).h.getModelSettings().model), 'gpt-6.2-astra');
+    assert.match(await page.locator('.model-popover-label').innerText(), /GPT-6.2 Astra/);
+    assert.equal(await page.getByRole('group', { name: language === 'ja' ? '既定の推論強度' : 'Default reasoning' })
+      .getByRole('button', { name: language === 'ja' ? 'なし' : 'None', exact: true }).count(), 0);
+    const featureName = language === 'ja' ? 'ブループリント図' : 'Blueprint Diagrams';
+    await page.getByRole('combobox', { name: `${featureName} - ${language === 'ja' ? 'モデル' : 'Model'}`, exact: true }).selectOption('gpt-6.2-sol');
+    const effort = page.getByRole('combobox', { name: `${featureName} - ${language === 'ja' ? '推論強度' : 'Reasoning effort'}`, exact: true });
+    assert.equal(await effort.locator('option[value="none"]').count(), 0);
+    await effort.selectOption('low');
+    assert.deepEqual(await page.evaluate(() => (window as any).h.getModelSettingsForFeature('blueprint')), { model: 'gpt-6.2-sol', reasoningEffort: 'low' });
+    const captured = await page.evaluate(() => {
+      const capture = (window as any).h.captureRuntimeModelOverride('validation');
+      return { model: capture.model, deployment: capture.connection.deployment, format: capture.connection.apiFormat };
+    });
+    assert.deepEqual(captured, { model: 'gpt-6.2-astra', deployment: 'astra-alias', format: 'responses' });
+    assert.equal(await page.evaluate(() => (window as any).h.requests.length), 0);
+  });
+}
+
 for (const profile of ['astra', 'legacy', 'none']) {
     test(`managed Astra popover ${profile} migrates legacy reasoning and preserves selected BYO profiles`, async t => {
       const page = await setupModelSettings(t, profile, {
         savedSettings: savedLegacySettings, savedBYO,
       });
       await openModelGuidance(page);
-      assert.match(await page.locator('#root').innerText(), /GPT-6 Astra/);
+      assert.match(await page.locator('#root').innerText(), /GPT-6.2 Sol/);
       assert.doesNotMatch(await page.locator('#root').innerText(), /GPT-5|alternative model|Compare Models|Compare Validation/i);
       assert.match(await page.locator('#root').innerText(), /customer-owned-model/);
       assert.match(await page.locator('.ai-connection-current').innerText(), /Key required/);
       assert.equal(await page.locator('.msp-model-btn, .msp-byo-card, .model-select').count(), 0);
-      assert.equal(await page.locator('.astra-reasoning-settings').getByRole('combobox').count(), 4, 'managed per-feature reasoning remains intact');
+      assert.equal(await page.locator('.managed-model-settings').getByRole('combobox').count(), 9, 'managed model and per-feature reasoning remain intact');
       assert.equal(await page.getByRole('combobox', { name: 'AI connection', exact: true }).count(), 1);
-      assert.deepEqual(await page.locator('.astra-reasoning-settings').getByRole('combobox').last().locator('option').evaluateAll(options => (
+      assert.deepEqual(await page.locator('.managed-model-settings').getByRole('combobox').last().locator('option').evaluateAll(options => (
         options.map(option => (option as HTMLOptionElement).value)
-      )), ['default', 'none', 'low', 'medium', 'high', 'xhigh', 'max']);
+      )), ['default', 'low', 'medium', 'high', 'xhigh', 'max']);
       const migrated = {
-        model: 'gpt-6-astra', reasoningEffort: 'high',
-        featureOverrides: { blueprint: { model: 'gpt-6-astra', reasoningEffort: 'medium' } },
+        model: 'gpt-6.2-sol', reasoningEffort: 'high',
+        featureOverrides: { blueprint: { model: 'gpt-6.2-sol', reasoningEffort: 'medium' } },
       };
       assert.deepEqual(await page.evaluate(() => (window as any).h.getModelSettings()), migrated);
       assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('azure-diagrams-model-settings')!)), {
-        version: 4, astraOnlyVersion: 1, ...migrated,
+        version: 6, ...migrated,
       });
       const recommended = page.getByRole('button', { name: 'Use recommended reasoning', exact: true });
       if (profile !== 'astra') {
-        assert.match(await page.getByRole('alert').innerText(), /GPT-6 Astra is not configured.*administrator/);
-        for (const control of await page.locator('.astra-reasoning-settings button, .astra-reasoning-settings select').all()) {
+        assert.match(await page.getByRole('alert').innerText(), /selected managed model is not configured.*administrator/);
+        for (const control of await page.locator('.managed-model-settings button, .managed-model-settings select').all()) {
           assert.equal(await control.isDisabled(), true);
         }
         return;
@@ -1053,15 +1248,15 @@ for (const profile of ['astra', 'legacy', 'none']) {
       await page.getByRole('group', { name: 'Default reasoning', exact: true })
         .getByRole('button', { name: 'Max', exact: true }).click();
       assert.deepEqual(await page.evaluate(() => (window as any).h.getModelSettingsForFeature('validation')),
-        { model: 'gpt-6-astra', reasoningEffort: 'max' });
+        { model: 'gpt-6.2-sol', reasoningEffort: 'max' });
       assert.deepEqual(await page.evaluate(() => (window as any).h.getModelSettingsForFeature('blueprint')),
-        { model: 'gpt-6-astra', reasoningEffort: 'medium' });
+        { model: 'gpt-6.2-sol', reasoningEffort: 'medium' });
       await page.getByRole('combobox', { name: 'Blueprint Diagrams - Reasoning effort', exact: true }).selectOption('default');
       assert.deepEqual(await page.evaluate(() => (window as any).h.getModelSettingsForFeature('blueprint')),
-        { model: 'gpt-6-astra', reasoningEffort: 'max' });
+        { model: 'gpt-6.2-sol', reasoningEffort: 'max' });
       await recommended.click();
       assert.deepEqual(await page.evaluate(() => (window as any).h.getModelSettings()), {
-        model: 'gpt-6-astra', reasoningEffort: 'low', featureOverrides: {},
+        model: 'gpt-6.2-sol', reasoningEffort: 'low', featureOverrides: {},
       });
     });
 }
@@ -1077,7 +1272,7 @@ for (const language of ['en', 'ja']) {
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('.msp-advanced-settings').getAttribute('open'), '');
     const names: string[] = [];
-    const rows = page.locator('.msp-feature-row');
+    const rows = page.locator('.msp-features .msp-feature-row');
     assert.equal(await rows.count(), 4);
     assert.deepEqual(await rows.locator('.msp-feature-name').allTextContents(), language === 'ja'
       ? ['アーキテクチャの生成', 'アーキテクチャの検証', 'デプロイガイドとBicep', 'ブループリント図']
@@ -1092,7 +1287,7 @@ for (const language of ['en', 'ja']) {
     }
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      const bounds = await page.locator('.astra-reasoning-settings').evaluate(element => ({
+      const bounds = await page.locator('.managed-model-settings').evaluate(element => ({
         width: element.clientWidth, scrollWidth: element.scrollWidth,
         controlsFit: Array.from(element.querySelectorAll('select, button')).every(control => (
           control.getBoundingClientRect().right <= element.getBoundingClientRect().right + 1
@@ -1112,40 +1307,40 @@ for (const language of ['en', 'ja']) {
     await page.getByRole('button', { name: language === 'ja' ? '出力設定へ進む' : 'Continue to output', exact: true }).click();
     await page.getByRole('button', { name: 'Generate Architecture', exact: true }).click();
     const error = await page.getByRole('alert').innerText();
-    assert.match(error, /GPT-6 Astra/);
+    assert.match(error, language === 'ja' ? /管理対象モデル/ : /managed model/);
     assert.match(error, language === 'ja' ? /管理者/ : /administrator/);
     assert.doesNotMatch(error, /custom|fallback|GPT-5/i);
     assert.equal(await page.evaluate(() => (window as any).h.calls.length), 0);
     const chat = await setup(t, { surface: 'chat', configured: false, language });
-    assert.match(await chat.locator('.arch-chat-warning').innerText(), /GPT-6 Astra/);
+    assert.match(await chat.locator('.arch-chat-warning').innerText(), language === 'ja' ? /管理対象モデル/ : /managed model/);
     assert.equal(await chat.getByRole('button', { name: 'Send', exact: true }).isDisabled(), true);
     assert.equal(await chat.evaluate(() => (window as any).h.calls.length), 0);
   });
 }
 
-test('Astra-only Both output keeps independent reasoning and never offers a model picker', async t => {
+test('Both output keeps independent model and reasoning controls', async t => {
   const page = await setup(t, {
     mode: 'both', accepted: true,
-    settings: { model: 'gpt-6-astra', reasoningEffort: 'max',
-      featureOverrides: { blueprint: { model: 'gpt-6-astra', reasoningEffort: 'none' } } },
+    settings: { model: 'gpt-6.2-sol', reasoningEffort: 'max',
+      featureOverrides: { blueprint: { model: 'gpt-6.2-sol', reasoningEffort: 'low' } } },
   });
   await page.getByRole('button', { name: 'Generate Diagram', exact: true }).click();
   await page.locator('#architecture-description').fill('Add a secure web application');
   await page.getByRole('button', { name: 'Continue to output', exact: true }).click();
-  assert.equal(await page.getByRole('combobox', { name: /Select AI model/ }).count(), 0);
+  assert.equal(await page.locator('.ai-modal-model-group').getByRole('combobox', { name: / - Model$/ }).count(), 2);
   assert.equal(await page.getByRole('combobox', { name: /Select reasoning effort/ }).count(), 2);
   await page.getByRole('button', { name: 'Generate Architecture', exact: true }).click();
   await page.waitForFunction(() => (window as any).h.blueprints === 1);
   assert.deepEqual(await page.evaluate(() => (window as any).h.calls.map((call: any) => ({
     kind: call.kind, model: call.override.model, effort: call.override.reasoningEffort,
   }))), [
-    { kind: 'manifest', model: 'gpt-6-astra', effort: 'max' },
-    { kind: 'topology', model: 'gpt-6-astra', effort: 'max' },
-    { kind: 'blueprint', model: 'gpt-6-astra', effort: 'none' },
+    { kind: 'manifest', model: 'gpt-6.2-sol', effort: 'max' },
+    { kind: 'topology', model: 'gpt-6.2-sol', effort: 'max' },
+    { kind: 'blueprint', model: 'gpt-6.2-sol', effort: 'low' },
   ]);
 });
 
-for (const modelName of ['GPT-6 Astra (Low)', 'GPT-5.6 Sol (Medium)', 'Legacy customer endpoint / retired-model']) {
+for (const modelName of ['GPT-6.1 Sol (Low)', 'GPT-5.6 Sol (Medium)', 'Legacy customer endpoint / retired-model']) {
   test(`model badges preserve ${modelName} provenance even when Astra is configured`, async t => {
     const page = await setupModelSettings(t, 'astra', { surface: 'badge', modelName });
     assert.equal(await page.locator('.model-generation-badge-text strong').innerText(), modelName);
@@ -1177,8 +1372,8 @@ test('BYO actual dialog saves named profiles without activation and supports exp
     'a successful test must never silently select BYO');
   await dialog.getByRole('button', { name: 'Use this profile', exact: true }).click();
   assert.equal(await dialog.getByRole('button', { name: 'Delete profile', exact: true }).isDisabled(), true);
-  assert.match(await dialog.innerText(), /Explicitly switch to managed Astra/);
-  await dialog.getByRole('button', { name: 'Use managed Astra', exact: true }).click();
+  assert.match(await dialog.innerText(), /Explicitly switch to managed models/);
+  await dialog.getByRole('button', { name: 'Use managed model', exact: true }).click();
   await dialog.getByRole('button', { name: 'Add profile', exact: true }).click();
   await saveConnectionProfile(page, 'Review team');
   assert.equal(await dialog.locator('.byo-ai-profile-list > button').count(), 2);
@@ -1280,11 +1475,11 @@ for (const language of ['en', 'ja']) {
     const selectedId = await page.evaluate(() => (window as any).h.getBYOAISettings().activeProfileId);
     assert.ok(selectedId);
     await page.evaluate(() => { (window as any).h.failProfileStorage = true; });
-    await dialog.getByRole('button', { name: language === 'ja' ? '管理対象の Astra を使用' : 'Use managed Astra', exact: true }).click();
+    await dialog.getByRole('button', { name: language === 'ja' ? '管理対象モデルを使用' : 'Use managed model', exact: true }).click();
     await dialog.locator('.ai-connection-error').waitFor();
     assert.equal(await page.evaluate(() => (window as any).h.getBYOAISettings().activeProfileId), selectedId);
     await page.evaluate(() => { (window as any).h.failProfileStorage = false; });
-    await dialog.getByRole('button', { name: language === 'ja' ? '管理対象の Astra を使用' : 'Use managed Astra', exact: true }).click();
+    await dialog.getByRole('button', { name: language === 'ja' ? '管理対象モデルを使用' : 'Use managed model', exact: true }).click();
     await page.evaluate(() => { (window as any).h.failProfileStorage = true; });
     await dialog.getByRole('button', { name: language === 'ja' ? 'プロファイルを削除' : 'Delete profile', exact: true }).click();
     await dialog.getByRole('button', { name: language === 'ja' ? '削除を確定' : 'Confirm delete', exact: true }).click();

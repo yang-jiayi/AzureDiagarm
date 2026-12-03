@@ -3,8 +3,9 @@
 Generation is submitted as an authenticated background job. The browser uses
 separate short HTTP requests for status and result retrieval instead of keeping
 one generation request open beyond the former 210-second server deadline.
-Managed GPT-6 Astra and explicitly selected BYO Responses/Chat Completions
-connections use the same job lifecycle. Connection tests remain synchronous.
+Managed GPT-6.2 Astra, GPT-6.2 Sol, and explicitly selected BYO
+Responses/Chat Completions connections use the same job lifecycle. Connection
+tests remain synchronous.
 
 ## User Experience
 
@@ -25,6 +26,52 @@ MAX reasoning, the chosen
 provider, prompt and output cap are not reduced to hide slow responses.
 The worker uses a bounded native HTTPS request with TCP keepalive probes,
 rather than fetch's independent five-minute response-headers deadline.
+
+Managed GPT-6.2 Astra and Sol use a **64,000-token output budget at max
+reasoning**, including hidden reasoning tokens; other efforts retain 32,000.
+The captured request preserves this effort-specific budget across asynchronous
+preparation. BYO output limits remain capped at 32,768. A larger budget is a
+ceiling, not a target or a completion guarantee; actual validated usage is
+charged against the existing daily limit. Max can cost more and still has the
+same 15-minute deadline.
+
+The allowance provides room for both reasoning and visible output rather than
+using the models' full 128,000-token capacity. It keeps a typical single-image
+analysis reservation (including the conservative 131,072 image-token allowance)
+within the unchanged 250,000-token default daily budget. Large inputs, depleted
+budgets or concurrent reservations can still be rejected; accounting is never
+reduced to make a request fit.
+
+An HTTP 200 Responses result with `status=incomplete` is not generation success.
+Token exhaustion is reported explicitly without applying or automatically
+resubmitting partial output. Diagnostic logs record only a bounded status/reason
+and output/reasoning token counts, never generated text. This distinguishes
+provider token exhaustion from network or job timeouts.
+
+## Layout Readiness and Recovery
+
+Topology (and the topology part of Both mode) loads the selected layout adapter
+before any AI submission. ELK also initializes its same-origin worker first.
+This catches missing lazy chunks in a tab left open across a release before
+incurring another model charge. Successful hashed assets remain private and
+immutable; missing assets return an uncached 404, never the SPA HTML as a
+successful JavaScript response. No automatic page reload discards editor work.
+
+In Topology mode, if AI generation completes but preparing its preview fails, the dialog
+retains that result. **Retry preview (no AI request)** reuses the same result,
+original prompt and baseline revision; it cannot overwrite edits made since
+generation. An edited brief starts a new explicitly requested generation.
+Keeping the current diagram in change review discards the proposal.
+
+For an unavailable old chunk, **Download generated topology** saves a local
+`generated-topology.json` in the existing `azurediagarm-ai-architecture` format.
+Save the current diagram before reloading, then use Open JSON to load this file
+and review it without another inference. The download can contain private
+architecture details; it is user-initiated, not automatically uploaded or saved
+to browser storage. Closing/reopening the generation dialog or reloading loses
+its in-memory result unless downloaded first. Old clients from before this
+recovery feature cannot retroactively retain a result they already discarded;
+do not press their Retry generation button expecting a free preview retry.
 
 ## Protocol
 

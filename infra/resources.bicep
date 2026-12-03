@@ -9,6 +9,8 @@ param resourceToken string
 // Feature flags
 param deploySpeech bool
 param speechRegion string
+@description('Optional previously verified GUID for an existing Speech Contributor role assignment at this Speech resource and app identity. Leave empty to derive a stable assignment name.')
+param speechContributorRoleAssignmentName string = ''
 param deployCosmos bool
 param deployDiagramStorage bool
 param diagramStorageLocation string
@@ -17,9 +19,10 @@ param diagramStorageLocation string
 @description('Optional bearer token required on the decoupled MCP server /mcp endpoint. Empty keeps external ingress disabled.')
 param mcpAuthToken string = ''
 
-// Azure OpenAI (passed through to container app env; not provisioned here)
+// Managed model account (passed through to container app env; not provisioned here)
 param azureOpenAiEndpoint string
-param azureOpenAiDeploymentGpt6Astra string = ''
+param azureOpenAiDeploymentGpt62Astra string = ''
+param azureOpenAiDeploymentGpt62Sol string = ''
 param allowByoAIEndpoints bool = false
 param feedbackEmailEndpoint string = ''
 param feedbackEmailSender string = ''
@@ -132,15 +135,21 @@ resource speech 'Microsoft.CognitiveServices/accounts@2023-05-01' = if (deploySp
   }
 }
 
-// Cognitive Services Speech User role → managed identity
-resource speechUserRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (deploySpeech) {
-  name: guid(deploySpeech ? speech.id : resourceToken, appIdentity.id, 'speechuser')
+// Speech STS issueToken requires the Speech Contributor data action.
+resource speechContributorRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (deploySpeech) {
+  name: !empty(speechContributorRoleAssignmentName)
+    ? speechContributorRoleAssignmentName
+    : guid(
+        speech!.id,
+        appIdentity.id,
+        '0e75ca1e-0464-4b4d-8b93-68208a576181'
+      )
   scope: speech
   properties: {
-    // Cognitive Services Speech User built-in role
+    // Cognitive Services Speech Contributor built-in role
     roleDefinitionId: subscriptionResourceId(
       'Microsoft.Authorization/roleDefinitions',
-      'f2dc8367-1007-4938-bd23-fe263f013447'
+      '0e75ca1e-0464-4b4d-8b93-68208a576181'
     )
     principalId: appIdentity.properties.principalId
     principalType: 'ServicePrincipal'
@@ -469,8 +478,9 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
             // Identity — lets DefaultAzureCredential pick up the managed identity
             { name: 'AZURE_CLIENT_ID', value: appIdentity.properties.clientId }
             { name: 'AZURE_OPENAI_ENDPOINT', value: azureOpenAiEndpoint }
-            { name: 'AZURE_OPENAI_DEPLOYMENT_GPT6ASTRA', value: azureOpenAiDeploymentGpt6Astra }
-            { name: 'AZURE_OPENAI_ALLOWED_DEPLOYMENTS', value: azureOpenAiDeploymentGpt6Astra }
+            { name: 'AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA', value: azureOpenAiDeploymentGpt62Astra }
+            { name: 'AZURE_OPENAI_DEPLOYMENT_GPT62SOL', value: azureOpenAiDeploymentGpt62Sol }
+            { name: 'AZURE_OPENAI_ALLOWED_DEPLOYMENTS', value: '${azureOpenAiDeploymentGpt62Astra},${azureOpenAiDeploymentGpt62Sol}' }
             { name: 'ALLOW_BYO_AI_ENDPOINTS', value: string(allowByoAIEndpoints) }
             { name: 'OPENAI_RATE_LIMIT_PER_HOUR', value: '120' }
             { name: 'FEEDBACK_EMAIL_ENDPOINT', value: feedbackEmailEndpoint }

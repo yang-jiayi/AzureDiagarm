@@ -19,6 +19,19 @@ permissions:
   contents: read
 
 jobs:
+  dependency-review:
+    name: Review introduced runtime dependencies
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime
+
   build:
     name: Build (Vite app)
     runs-on: ubuntu-latest
@@ -43,6 +56,11 @@ jobs:
           npm run audit:production
           npm --prefix server audit --omit=dev --audit-level=high
 
+      # Keep development/build-tool advisories visible without blocking every
+      # run on the currently unresolved, non-production minimatch range.
+      - name: Audit all root dependencies
+        run: npm audit --audit-level=critical
+
       - name: Build (tsc + vite)
         run: npm run build
 
@@ -65,7 +83,8 @@ jobs:
         run: |
           docker build \
             --build-arg VITE_AZURE_OPENAI_ENDPOINT=https://container-test.openai.azure.com/ \
-            --build-arg VITE_AZURE_OPENAI_DEPLOYMENT_GPT6ASTRA=gpt-6-astra \
+            --build-arg VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA=gpt-6.2-astra \
+            --build-arg VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL=gpt-6.2-sol \
             --tag azurediagarm-validation:"${GITHUB_SHA}" .
 
       - name: Start all runtime processes and verify readiness
@@ -78,8 +97,9 @@ jobs:
             --env AI_BUDGET_STORE=memory \
             --env MCP_ENABLED=true \
             --env AZURE_OPENAI_ENDPOINT=https://container-test.openai.azure.com/ \
-            --env AZURE_OPENAI_DEPLOYMENT_GPT6ASTRA=gpt-6-astra \
-            --env AZURE_OPENAI_ALLOWED_DEPLOYMENTS=gpt-6-astra \
+            --env AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA=gpt-6.2-astra \
+            --env AZURE_OPENAI_DEPLOYMENT_GPT62SOL=gpt-6.2-sol \
+            --env AZURE_OPENAI_ALLOWED_DEPLOYMENTS=gpt-6.2-astra,gpt-6.2-sol \
             azurediagarm-validation:"${GITHUB_SHA}")"
           cleanup() {
             status=$?
@@ -115,7 +135,7 @@ jobs:
 
   e2e:
     name: Test critical browser flows
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
