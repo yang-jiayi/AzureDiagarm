@@ -29,6 +29,18 @@ For an agent or IDE rather than a browser, see the [Model Context Protocol (MCP)
 <details>
 <summary>Ignite 2026 product icons and attribution</summary>
 
+The checked-in manifests distinguish source artwork from palette entries:
+
+| Inventory | Count and scope |
+| --- | --- |
+| [Azure V25](Azure_Public_Service_Icons/manifest.json) | 721 official SVGs |
+| [Fabric](Azure_Public_Service_Icons/fabric-manifest.json) | 117 palette entries, including 88 current official architecture families |
+| [Entra](Azure_Public_Service_Icons/entra-manifest.json) | 14 source SVGs mapped to existing artwork, variants, or 2 newly added icons |
+| [Microsoft product catalog](Azure_Public_Service_Icons/microsoft-product-manifest.json) | 229 entries: 205 Microsoft 365 architecture symbols, 16 Dynamics 365 icons, and 8 Power Platform icons |
+| [Ignite concept symbols](Azure_Public_Service_Icons/ignite-manifest.json) | 4 locally authored, unofficial IQ symbols |
+
+These are inventory counts, not a sum of distinct services or product logos; reused artwork and legacy symbols are retained for saved diagrams.
+
 The palette includes **Fabric Apps**, **Foundry IQ**, **Azure HorizonDB**, and **Fabric HorizonDB**. Fabric Apps reuses its official Fabric icon; Foundry IQ and Azure HorizonDB use official Azure icons. Fabric HorizonDB uses a **generic PostgreSQL symbol**, not a HorizonDB product logo.
 
 **Microsoft IQ, Work IQ, Fabric IQ, and Web IQ** use locally made generic concept symbols, each marked **Unofficial** in the palette. They are not Microsoft product logos; the Ignite announcement provided product names, not an icon license. No IQ product-page marketing imagery is redistributed.
@@ -53,6 +65,8 @@ npm run dev
 ```
 
 Open `http://localhost:3000` (or the URL Vite prints). Drag two services from the palette, connect them, and export the diagram as JSON. This path needs no Azure account or model deployment. Vite alone does **not** start the API for AI or cloud storage.
+
+Node 26 matches the application and MCP container images. The [GitHub CI workflow](.github/workflows/ci.yml) currently validates the project with Node 22.
 
 ### Configure the local API
 
@@ -91,6 +105,20 @@ Open `http://127.0.0.1:8080`. This recipe enables manual editing, not managed AI
 
 </details>
 
+<details>
+<summary>Current development stack</summary>
+
+| Area | Declared major versions |
+| --- | --- |
+| [Editor and build tooling](package.json) | React 19, React Flow 11, Vite 8, `@vitejs/plugin-react` 6, `lucide-react` 1, TypeScript 5 |
+| [Application API](server/package.json) | Express 5; Node 26 container runtime |
+| [MCP server](mcp-server/package.json) | TypeScript 7, Zod 4, MCP SDK 1; Node 26 container runtime |
+| [Linting](package.json) | ESLint 10 and React Hooks plugin 7 |
+
+Package manifests declare the supported ranges; the corresponding lockfiles pin the installed versions. The editor and MCP server have separate TypeScript versions.
+
+</details>
+
 ## AI model policy
 
 The hosted app uses Azure OpenAI's Responses API. **GPT-6.2 Sol** (`gpt-6.2-sol`) is the default; **GPT-6.2 Astra** (`gpt-6.2-astra`) is also available. Choose a model and effort globally or override them for generation, validation, deployment guidance, and blueprints.
@@ -124,6 +152,20 @@ sequenceDiagram
 > [!TIP]
 > Keep the generation view open. Closing it requests cancellation. A status check does not submit a second generation request.
 
+### Recover a topology preview without another AI request
+
+Topology generation, including the topology part of **Both** mode, prepares the selected layout adapter before submitting AI work; ELK also starts its same-origin worker first. Missing layout assets are reported before inference, without automatically reloading and discarding your edits.
+
+If generation succeeds in **Topology** mode but its preview fails, keep the dialog and original brief open. **Retry preview (no AI request)** reuses the retained result without overwriting newer canvas edits. To recover after a release makes old layout files unavailable:
+
+1. Choose **Download generated topology** to save `generated-topology.json`.
+2. Save your current diagram before reloading the application.
+3. Use **Open JSON** to load the downloaded topology and review it with **zero additional inference**.
+
+Changing the brief starts new generation. Closing the dialog or reloading loses an undownloaded in-memory result; the downloaded file can contain private architecture details. Older clients without this feature cannot recover results they already discarded. See [layout readiness and recovery](DOCS/ASYNC-AI-JOBS.md#layout-readiness-and-recovery).
+
+### Bring your own AI
+
 **Bring your own AI (BYO)** is off in the hosted release. On a separately administered installation, an administrator can opt in with the server setting `ALLOW_BYO_AI_ENDPOINTS=true`. Users then explicitly select a verified Azure OpenAI or official OpenAI connection. Keys are not saved, and a failed BYO connection never falls back to the app's managed identity. See [BYO policy and setup](DOCS/BYO-AI-CONNECTIONS.md).
 
 ## Production deployment
@@ -135,7 +177,7 @@ flowchart TD
     User["Browser"] --> Edge["Azure Front Door + WAF"]
     Edge --> Auth["Container Apps: Entra Easy Auth"]
     Auth --> Gateway["Nginx + app access check"]
-    Gateway --> UI["React 19 editor"]
+    Gateway --> UI["React editor"]
     Gateway --> API["Node API"]
     Gateway --> MCP["MCP server"]
     API --> AI["Azure OpenAI"]
