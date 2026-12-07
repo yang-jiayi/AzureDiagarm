@@ -208,7 +208,7 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({
         tabIndex={!previewUrl && !isAnalyzing && !disabled ? 0 : undefined}
         aria-disabled={!previewUrl && !isAnalyzing ? disabled : undefined}
         aria-label={!previewUrl && !isAnalyzing
-          ? t("Drop an architecture diagram here or click to browse")
+          ? `${t("Drop an architecture diagram here or click to browse")}. ${t("PNG, JPG, GIF, WebP up to 8MB")}`
           : undefined}
       >
         <input
@@ -245,7 +245,7 @@ const ImageUploader: React.FC<ImageUploaderProps> = ({
         ) : (
           <div className="upload-prompt">
             <Upload size={28} className="upload-icon" />
-            <p>{t("Drop an architecture diagram here or click to browse")}</p>
+            <p>{t("Drop an architecture diagram here or click to browse")}</p>{' '}
             <span className="upload-hint">{t("PNG, JPG, GIF, WebP up to 8MB")}</span>
           </div>
         )}
