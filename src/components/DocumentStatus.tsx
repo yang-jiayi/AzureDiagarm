@@ -194,6 +194,22 @@ export default function DocumentStatus({
     en: 'Open document and sharing workspace',
     ja: 'ドキュメントと共有ワークスペースを開く',
   });
+  // The accessible name must contain the visible text in on-screen order (WCAG 2.5.3).
+  const visibleSummary = [
+    currentName,
+    locationState.label,
+    savedTime,
+    secondaryDetail,
+    localSaveErrorDisclosure,
+  ].filter(Boolean).join('. ');
+  const accessibleName = [
+    localize(language, {
+      en: `Document status: ${locationState.label}`,
+      ja: `ドキュメント状態: ${locationState.label}`,
+    }),
+    localize(language, { en: `Document: ${visibleSummary}`, ja: `ドキュメント: ${visibleSummary}` }),
+    openWorkspaceLabel,
+  ].join('. ');
 
   return (
     <div className="document-status-group">
@@ -201,18 +217,22 @@ export default function DocumentStatus({
         type="button"
         className={`document-status document-status--${locationState.tone}`}
         onClick={onOpen}
-        aria-label={`${accessibleSummary}. ${openWorkspaceLabel}`}
+        aria-label={accessibleName}
         title={`${accessibleSummary}. ${openWorkspaceLabel}`}
       >
         <span aria-hidden="true">{locationState.icon}</span>
+        {/* Spaces keep adjacent lines as separate words for name checks; flex layout does not render them. */}
         <span className="document-status-copy" aria-live="polite">
-          <strong title={currentName}>{currentName}</strong>
-          <small>{[locationState.label, savedTime].filter(Boolean).join(' · ')}</small>
+          <strong title={currentName}>{currentName}</strong>{' '}
+          <small>{[locationState.label, savedTime].filter(Boolean).join(' · ')}</small>{' '}
           <small>{secondaryDetail}</small>
           {localSaveErrorDisclosure && (
-            <small className="document-status-error" aria-hidden="true" title={localSaveErrorMessage}>
-              {localSaveErrorDisclosure}
-            </small>
+            <>
+              {' '}
+              <small className="document-status-error" aria-hidden="true" title={localSaveErrorMessage}>
+                {localSaveErrorDisclosure}
+              </small>
+            </>
           )}
         </span>
       </button>
