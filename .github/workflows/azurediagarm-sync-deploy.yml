@@ -52,7 +52,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -267,7 +267,7 @@ jobs:
 
       - name: Upload validated upstream merge
         if: steps.source.outputs.source_changed == 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.artifact.outputs.name }}
           path: ${{ runner.temp }}/validated-upstream-merge.bundle
@@ -292,7 +292,7 @@ jobs:
           persist-credentials: false
 
       - name: Download validated upstream merge
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.merge_validate.outputs.artifact_name }}
           path: ${{ runner.temp }}/validated-upstream-merge
@@ -1497,7 +1497,7 @@ jobs:
 
       - name: Upload release image metadata
         if: steps.release_image.outcome == 'success'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-image-${{ github.run_id }}
           path: ${{ runner.temp }}/release-image.json
