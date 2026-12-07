@@ -230,7 +230,6 @@ export default function WorkflowStepper({
                   className="workflow-stepper-primary"
                   onClick={step.action}
                   disabled={step.disabled}
-                  aria-label={step.label}
                   aria-current={status === 'current' || status === 'busy' ? 'step' : undefined}
                   aria-describedby={statusId}
                   title={`${step.label}: ${step.detail}`}
@@ -247,8 +246,9 @@ export default function WorkflowStepper({
                     <strong>{step.label}</strong>
                     {step.value && <span className="workflow-stepper-value" aria-hidden="true">{step.value}</span>}
                   </span>
-                  <span id={statusId} className="sr-only">{statusLabel(status)}. {step.detail}</span>
                 </button>
+                {/* Outside the button so the name comes only from the visible step label. */}
+                <span id={statusId} className="sr-only">{statusLabel(status)}. {step.detail}</span>
                 {step.secondaryAction && (
                   <button
                     type="button"
