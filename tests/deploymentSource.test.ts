@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -54,6 +55,61 @@ test('a historical main candidate is rejected even when its checkout matches', a
     verifyDeploymentSource(source, async () => jsonResponse(mainRef(newerCommit))),
     /no longer current main/,
   );
+});
+
+test('the initial guard can skip only a verified superseded revision', async () => {
+  assert.equal(await verifyDeploymentSource(source, async () => jsonResponse(mainRef()), true), currentCommit);
+  assert.equal(await verifyDeploymentSource(source, async () => jsonResponse(mainRef(newerCommit)), true), null);
+  await assert.rejects(
+    verifyDeploymentSource({ ...source, checkedOutCommit: newerCommit }, async () => jsonResponse(mainRef()), true),
+    /checkout does not match/,
+  );
+  await assert.rejects(
+    verifyDeploymentSource(source, async () => new Response('', { status: 503 }), true),
+    /GitHub main lookup failed/,
+  );
+  await assert.rejects(
+    verifyDeploymentSource(source, async () => jsonResponse(mainRef('invalid')), true),
+    /missing or malformed main commit/,
+  );
+});
+
+test('initial guard CLI publishes current status and keeps verification errors fatal', () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+  const directory = mkdtempSync(join(tmpdir(), 'deployment-source-'));
+  try {
+    for (const [main, status, output] of [
+      [commit, 200, 'current=true\n'],
+      [newerCommit, 200, 'current=false\n'],
+      [newerCommit, 503, ''],
+    ] as const) {
+      const outputFile = join(directory, 'output');
+      writeFileSync(outputFile, '');
+      const mock = `globalThis.fetch = async () => new Response(${JSON.stringify(JSON.stringify(mainRef(main)))}, { status: ${status} });`;
+      const result = spawnSync(process.execPath, [
+        '--import', `data:text/javascript,${encodeURIComponent(mock)}`,
+        fileURLToPath(new URL('../scripts/verify-deployment-source.mjs', import.meta.url)),
+      ], {
+        cwd: root,
+        encoding: 'utf8',
+        env: {
+          PATH: process.env.PATH,
+          SystemRoot: process.env.SystemRoot,
+          GITHUB_REF: source.ref,
+          GITHUB_REPOSITORY: source.repository,
+          EXPECTED_COMMIT: commit,
+          GITHUB_TOKEN: source.token,
+          GITHUB_OUTPUT: outputFile,
+          SKIP_SUPERSEDED: 'true',
+        },
+      });
+      assert.equal(result.status, status === 200 ? 0 : 1, result.stderr);
+      assert.equal(readFileSync(outputFile, 'utf8'), output);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('each guard invocation reads main again, detecting supersession during a build', async () => {
@@ -199,7 +255,7 @@ test('workflow guards Azure entry and the revision update before its rollback ma
   assert.equal(deploy.split(guard).length - 1, 2);
   assert.match(
     deploy,
-    /- name: Verify current main before Azure changes\s+id: deployment_source\s+env:\s+EXPECTED_COMMIT: \$\{\{ needs\.merge_validate\.outputs\.fork_commit \}\}\s+GITHUB_TOKEN: \$\{\{ github\.token \}\}\s+run: node scripts\/verify-deployment-source\.mjs/,
+    /- name: Verify current main before Azure changes\s+id: deployment_source\s+env:\s+EXPECTED_COMMIT: \$\{\{ needs\.merge_validate\.outputs\.fork_commit \}\}\s+GITHUB_TOKEN: \$\{\{ github\.token \}\}\s+SKIP_SUPERSEDED: 'true'\s+run: node scripts\/verify-deployment-source\.mjs/,
   );
   assert.match(
     deploy,
@@ -211,8 +267,24 @@ test('workflow guards Azure entry and the revision update before its rollback ma
   );
   assert.match(
     deploy,
-    /- name: Send failure email\s+if: \$\{\{ failure\(\) && steps\.deployment_source\.outcome == 'success' \}\}/,
+    /- name: Send failure email\s+if: \$\{\{ failure\(\) && steps\.deployment_source\.outcome == 'success' && steps\.deployment_source\.outputs\.current == 'true' \}\}/,
   );
+});
+
+test('every step after the initial guard is gated when the revision is superseded', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/azurediagarm-sync-deploy.yml', import.meta.url), 'utf8');
+  const deploy = workflow.slice(workflow.indexOf('\n  deploy:'));
+  const steps = deploy.split(/\n      - name: /).slice(3);
+  assert.ok(steps.length > 20);
+  for (const step of steps) {
+    const [name] = step.split('\n');
+    const condition = step.match(/\n        if: ([^\n]+)/)?.[1] ?? '';
+    assert.match(
+      condition,
+      /steps\.deployment_source\.outputs\.current == 'true'|steps\.deployment\.outputs\.should_deploy == 'true'|steps\.release_image\.outcome == 'success'|steps\.success_notification\.outcome == 'failure'/,
+      `${name} must be gated`,
+    );
+  }
 });
 
 const workflow = readFileSync(
