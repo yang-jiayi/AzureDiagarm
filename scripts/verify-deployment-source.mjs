@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,6 +9,7 @@ const isCommit = (value) => typeof value === 'string' && /^[0-9a-f]{40}$/.test(v
 export async function verifyDeploymentSource(
   { ref, repository, expectedCommit, checkedOutCommit, token },
   fetchMain = fetch,
+  allowSuperseded = false,
 ) {
   if (ref !== productionRef) {
     throw new Error('Production deployment requires refs/heads/main; refusing deployment.');
@@ -67,6 +69,7 @@ export async function verifyDeploymentSource(
     throw new Error('GitHub returned a missing or malformed main commit; refusing deployment.');
   }
   if (main.object.sha !== expectedCommit) {
+    if (allowSuperseded) return null;
     throw new Error(
       `Validated commit ${expectedCommit} is no longer current main (${main.object.sha}); refusing deployment. Use a release from current main, not a historical run.`,
     );
@@ -87,14 +90,23 @@ if (invokedPath === fileURLToPath(import.meta.url)) {
     } catch {
       throw new Error('Unable to read the checked-out commit; refusing deployment.');
     }
+    const skipSuperseded = process.env.SKIP_SUPERSEDED === 'true';
     const commit = await verifyDeploymentSource({
       ref: process.env.GITHUB_REF,
       repository: process.env.GITHUB_REPOSITORY,
       expectedCommit: process.env.EXPECTED_COMMIT,
       checkedOutCommit,
       token: process.env.GITHUB_TOKEN,
-    });
-    console.log(`Verified production source ${commit} is current main.`);
+    }, fetch, skipSuperseded);
+    if (skipSuperseded) {
+      if (!process.env.GITHUB_OUTPUT) throw new Error('Missing GitHub output file; refusing deployment.');
+      appendFileSync(process.env.GITHUB_OUTPUT, `current=${commit !== null}\n`);
+    }
+    if (commit === null) {
+      console.log('Validated revision was superseded by main; skipping deployment. Approve the current main release instead.');
+    } else {
+      console.log(`Verified production source ${commit} is current main.`);
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : 'Production source verification failed.');
     process.exitCode = 1;
