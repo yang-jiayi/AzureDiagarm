@@ -219,6 +219,15 @@ const workflow = readFileSync(
   new URL('../.github/workflows/azurediagarm-sync-deploy.yml', import.meta.url), 'utf8',
 );
 
+test('pinned Azure CLI preview extensions are explicitly allowed and verified', () => {
+  const step = workflow.split('- name: Install Azure CLI extensions')[1]
+    .split('- name: Enforce Front Door timeout')[0];
+  assert.match(step, /az extension add \\\s+--name "\$name" \\\s+--version "\$version" \\\s+--allow-preview true/);
+  assert.match(step, /\[\[ "\$installed" == "\$version" \]\]/);
+  assert.match(step, /install_extension containerapp "\$AZURE_CONTAINERAPP_EXTENSION_VERSION"/);
+  assert.match(step, /install_extension cdn "\$AZURE_CDN_EXTENSION_VERSION"/);
+});
+
 test('production OIDC jobs use the protected Environment without treating it as configured protection', () => {
   const notify = workflow.slice(workflow.indexOf('\n  notify_validation_failure:'));
   const deploy = workflow.slice(workflow.indexOf('\n  deploy:'));
