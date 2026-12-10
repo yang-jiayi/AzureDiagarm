@@ -625,6 +625,7 @@ jobs:
               az extension add \
                 --name "$name" \
                 --version "$version" \
+                --allow-preview true \
                 --only-show-errors
             fi
 
