@@ -54,14 +54,14 @@
     "typecheck:scripts": "tsc -p tsconfig.scripts.json"
   },
   "dependencies": {
-    "@azure/msal-browser": "^5.31.0",
+    "@azure/msal-browser": "^5.31.1",
     "@microsoft/applicationinsights-web": "^3.4.6",
     "@types/dagre": "^0.7.54",
     "dagre": "^0.8.5",
     "elkjs": "^0.12.2",
     "html-to-image": "^1.11.13",
     "jszip": "^3.10.2",
-    "lucide-react": "^1.87.0",
+    "lucide-react": "^1.89.0",
     "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
     "pptxgenjs": "^4.0.1",
     "react": "^19.3.1",
@@ -74,7 +74,7 @@
     "@types/dom-to-image": "^2.6.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
     "@typescript-eslint/parser": "^8.74.0",
     "@vitejs/plugin-react": "^6.3.1",
     "concurrently": "^10.1.0",
@@ -85,7 +85,7 @@
     "playwright": "^1.63.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1"
+    "vite": "^8.4.2"
   },
   "overrides": {
     "uuid": "^11.1.1",
