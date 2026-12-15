@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { verifyImageSizeSecurityPatch } from '../scripts/patch-image-size.mjs';
+const require = createRequire(import.meta.url);
+const pptxRequire = createRequire(require.resolve('pptxgenjs'));
+const imageSizePath = pptxRequire.resolve('image-size');
 
 function writeAscii(buffer: Uint8Array, offset: number, value: string): void {
   for (let index = 0; index < value.length; index += 1) {
@@ -16,7 +21,7 @@ function writeUint32(buffer: Uint8Array, offset: number, value: number): void {
 
 function probeImageSize(input: Uint8Array): string {
   const source = `
-    import { imageSize } from 'image-size';
+    const { imageSize } = require(process.env.IMAGE_SIZE_MODULE);
     const input = Uint8Array.from(Buffer.from(process.env.IMAGE_SIZE_PROBE, 'base64'));
     try {
       imageSize(input);
@@ -31,11 +36,12 @@ function probeImageSize(input: Uint8Array): string {
   // though, enough to cover Node's own startup and module resolution on a
   // loaded machine — the probe took 1.1s and this security gate went red for
   // no reason, which is the fastest way to teach people to ignore it.
-  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', source], {
+  const result = spawnSync(process.execPath, ['--eval', source], {
     cwd: process.cwd(),
     encoding: 'utf8',
     env: {
       ...process.env,
+      IMAGE_SIZE_MODULE: imageSizePath,
       IMAGE_SIZE_PROBE: Buffer.from(input).toString('base64'),
     },
     timeout: 30_000,
@@ -51,21 +57,22 @@ function probeImageSize(input: Uint8Array): string {
   return result.stdout.trim();
 }
 
-test('image-size parser safeguards are installed from the expected package version', () => {
-  assert.deepEqual(verifyImageSizeSecurityPatch(), []);
+test('pptxgenjs resolves the patched image-size release', () => {
+  const manifest = JSON.parse(readFileSync(join(dirname(imageSizePath), '../../package.json'), 'utf8'));
+  assert.equal(manifest.version, '2.0.3');
 });
 
-test('patched image-size rejects a zero-length ICNS entry', () => {
+test('image-size rejects a zero-length ICNS entry', () => {
   const input = new Uint8Array(16);
   writeAscii(input, 0, 'icns');
   writeUint32(input, 4, input.length);
   writeAscii(input, 8, 'ic07');
   writeUint32(input, 12, 0);
 
-  assert.match(probeImageSize(input), /Invalid ICNS image entry length/);
+  assert.match(probeImageSize(input), /Invalid ICNS/);
 });
 
-test('patched image-size terminates on a zero-sized JPEG XL box', () => {
+test('image-size terminates on a zero-sized JPEG XL box', () => {
   const input = new Uint8Array(36);
   writeUint32(input, 0, 12);
   writeAscii(input, 4, 'JXL ');
@@ -78,5 +85,5 @@ test('patched image-size terminates on a zero-sized JPEG XL box', () => {
   writeUint32(input, 24, 0);
   writeAscii(input, 28, 'jxlp');
 
-  assert.match(probeImageSize(input), /Reached end of input|Invalid JPEG XL|No codestream found/);
+  assert.match(probeImageSize(input), /Invalid JXL/);
 });
