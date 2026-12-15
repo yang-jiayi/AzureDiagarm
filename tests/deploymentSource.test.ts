@@ -78,7 +78,17 @@ test('initial guard CLI publishes current status and keeps verification errors f
   const root = fileURLToPath(new URL('../', import.meta.url));
   const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
   const directory = mkdtempSync(join(tmpdir(), 'deployment-source-'));
+  const mockPath = join(directory, 'mock-fetch.mjs');
   try {
+    writeFileSync(mockPath, `
+globalThis.fetch = async () => new Response(
+  JSON.stringify({
+    ref: 'refs/heads/main',
+    object: { type: 'commit', sha: process.env.MOCK_MAIN },
+  }),
+  { status: Number(process.env.MOCK_STATUS) },
+);
+`);
     for (const [main, status, output] of [
       [commit, 200, 'current=true\n'],
       [newerCommit, 200, 'current=false\n'],
@@ -86,9 +96,8 @@ test('initial guard CLI publishes current status and keeps verification errors f
     ] as const) {
       const outputFile = join(directory, 'output');
       writeFileSync(outputFile, '');
-      const mock = `globalThis.fetch = async () => new Response(${JSON.stringify(JSON.stringify(mainRef(main)))}, { status: ${status} });`;
       const result = spawnSync(process.execPath, [
-        '--import', `data:text/javascript,${encodeURIComponent(mock)}`,
+        '--import', mockPath,
         fileURLToPath(new URL('../scripts/verify-deployment-source.mjs', import.meta.url)),
       ], {
         cwd: root,
@@ -102,6 +111,8 @@ test('initial guard CLI publishes current status and keeps verification errors f
           GITHUB_TOKEN: source.token,
           GITHUB_OUTPUT: outputFile,
           SKIP_SUPERSEDED: 'true',
+          MOCK_MAIN: main,
+          MOCK_STATUS: String(status),
         },
       });
       assert.equal(result.status, status === 200 ? 0 : 1, result.stderr);
