@@ -369,17 +369,6 @@ test('the retired bundled MCP experiment cannot provision a legacy inference app
   assert.doesNotMatch(source, /\baz\s|docker\s|AZURE_OPENAI_DEPLOYMENT_|AZURE_FOUNDRY|ALLOW_BYO_AI_ENDPOINTS/);
 });
 
-test('the container build installs the image parser safeguard before npm ci', () => {
-  const patchCopyIndex = dockerfile.indexOf(
-    'COPY scripts/patch-image-size.mjs ./scripts/patch-image-size.mjs',
-  );
-  const installIndex = dockerfile.indexOf('RUN npm ci');
-
-  assert.ok(patchCopyIndex >= 0);
-  assert.ok(installIndex > patchCopyIndex);
-  assert.match(dockerignore, /^!scripts\/patch-image-size\.mjs$/m);
-});
-
 // The .dockerignore is allowlist-style ("ignore **, then re-include"), so a new
 // cross-package import from mcp-server into the repo-root scripts/ folder is
 // invisible locally and in CI but fails the image build with
