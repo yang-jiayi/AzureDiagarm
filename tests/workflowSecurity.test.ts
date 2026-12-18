@@ -257,6 +257,15 @@ test('the notification helper acquires a scoped token and waits for delivery', (
   assert.match(emailHelper, /Succeeded\)/);
 });
 
+test('deployment invokes only existing repository Node scripts', () => {
+  const scripts = workflow.matchAll(/\bnode (scripts\/[\w.-]+\.mjs)\b/g);
+  const paths = new Set(Array.from(scripts, match => match[1]));
+  assert.ok(paths.size > 0);
+  for (const path of paths) {
+    assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `Missing deployment script: ${path}`);
+  }
+});
+
 test('validated upstream publication isolates the main bypass credential', () => {
   const validationIndex = workflow.indexOf(
     '- name: Validate merged source before publishing',
@@ -367,17 +376,6 @@ test('the retired bundled MCP experiment cannot provision a legacy inference app
   assert.match(source, /standalone mcp-server\/Dockerfile/);
   assert.match(source, /^exit 1\s*$/m);
   assert.doesNotMatch(source, /\baz\s|docker\s|AZURE_OPENAI_DEPLOYMENT_|AZURE_FOUNDRY|ALLOW_BYO_AI_ENDPOINTS/);
-});
-
-test('the container build installs the image parser safeguard before npm ci', () => {
-  const patchCopyIndex = dockerfile.indexOf(
-    'COPY scripts/patch-image-size.mjs ./scripts/patch-image-size.mjs',
-  );
-  const installIndex = dockerfile.indexOf('RUN npm ci');
-
-  assert.ok(patchCopyIndex >= 0);
-  assert.ok(installIndex > patchCopyIndex);
-  assert.match(dockerignore, /^!scripts\/patch-image-size\.mjs$/m);
 });
 
 // The .dockerignore is allowlist-style ("ignore **, then re-include"), so a new

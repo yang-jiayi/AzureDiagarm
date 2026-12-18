@@ -213,7 +213,6 @@ jobs:
           set -Eeuo pipefail
           git diff --check
           npm ci --ignore-scripts
-          node scripts/patch-image-size.mjs
           npm run audit:production
           npm run build
           npm run lint
@@ -633,6 +632,7 @@ jobs:
               az extension add \
                 --name "$name" \
                 --version "$version" \
+                --allow-preview true \
                 --only-show-errors
             fi
 

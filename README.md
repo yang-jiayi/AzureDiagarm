@@ -110,12 +110,12 @@ Open `http://127.0.0.1:8080`. This recipe enables manual editing, not managed AI
 
 | Area | Declared major versions |
 | --- | --- |
-| [Editor and build tooling](package.json) | React 19, React Flow 11, Vite 8, `@vitejs/plugin-react` 6, `lucide-react` 1, TypeScript 5 |
+| [Editor and build tooling](package.json) | React 19, React Flow 11, Vite 8, `@vitejs/plugin-react` 6, `lucide-react` 1, TypeScript 7 |
 | [Application API](server/package.json) | Express 5; Node 26 container runtime |
 | [MCP server](mcp-server/package.json) | TypeScript 7, Zod 4, MCP SDK 1; Node 26 container runtime |
 | [Linting](package.json) | ESLint 10 and React Hooks plugin 7 |
 
-Package manifests declare the supported ranges; the corresponding lockfiles pin the installed versions. The editor and MCP server have separate TypeScript versions.
+Package manifests declare the supported ranges; the corresponding lockfiles pin the installed versions. The editor and `NEW-WEB-APP` use [side-by-side TypeScript versions](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0): `@typescript/compiler-v7` supplies `tsc` 7, while `typescript` supplies the 6.x API for ESLint and tooling. The compiler alias avoids the optional `@typescript/native` peer used by `typescript-eslint`.
 
 </details>
 
