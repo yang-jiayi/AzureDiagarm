@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   verifyDeploymentSource,
@@ -97,7 +97,7 @@ globalThis.fetch = async () => new Response(
       const outputFile = join(directory, 'output');
       writeFileSync(outputFile, '');
       const result = spawnSync(process.execPath, [
-        '--import', mockPath,
+        '--import', pathToFileURL(mockPath).href,
         fileURLToPath(new URL('../scripts/verify-deployment-source.mjs', import.meta.url)),
       ], {
         cwd: root,
