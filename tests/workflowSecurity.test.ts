@@ -257,6 +257,15 @@ test('the notification helper acquires a scoped token and waits for delivery', (
   assert.match(emailHelper, /Succeeded\)/);
 });
 
+test('deployment invokes only existing repository Node scripts', () => {
+  const scripts = workflow.matchAll(/\bnode (scripts\/[\w.-]+\.mjs)\b/g);
+  const paths = new Set(Array.from(scripts, match => match[1]));
+  assert.ok(paths.size > 0);
+  for (const path of paths) {
+    assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `Missing deployment script: ${path}`);
+  }
+});
+
 test('validated upstream publication isolates the main bypass credential', () => {
   const validationIndex = workflow.indexOf(
     '- name: Validate merged source before publishing',
