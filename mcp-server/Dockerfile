@@ -12,7 +12,7 @@
 #   docker build -f mcp-server/Dockerfile -t aadb-mcp .
 
 # ── Build stage ──────────────────────────────────────────────────────────────
-FROM node:26-alpine@sha256:0b36e8c136b94cd4fcf02188228e76c31ad5872eef3fec8cbd2eee500cfd9e80 AS build
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS build
 WORKDIR /app/mcp-server
 
 # Install deps first for better layer caching.
@@ -35,7 +35,7 @@ COPY Azure_Public_Service_Icons /app/Azure_Public_Service_Icons
 RUN npm run build
 
 # ── Runtime stage ────────────────────────────────────────────────────────────
-FROM node:26-alpine@sha256:0b36e8c136b94cd4fcf02188228e76c31ad5872eef3fec8cbd2eee500cfd9e80 AS runtime
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS runtime
 WORKDIR /srv/mcp-server
 
 ENV NODE_ENV=production \
