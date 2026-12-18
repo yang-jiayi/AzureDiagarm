@@ -110,12 +110,12 @@ Open `http://127.0.0.1:8080`. This recipe enables manual editing, not managed AI
 
 | Area | Declared major versions |
 | --- | --- |
-| [Editor and build tooling](package.json) | React 19, React Flow 11, Vite 8, `@vitejs/plugin-react` 6, `lucide-react` 1, TypeScript 5 |
+| [Editor and build tooling](package.json) | React 19, React Flow 11, Vite 8, `@vitejs/plugin-react` 6, `lucide-react` 1, TypeScript 7 |
 | [Application API](server/package.json) | Express 5; Node 26 container runtime |
 | [MCP server](mcp-server/package.json) | TypeScript 7, Zod 4, MCP SDK 1; Node 26 container runtime |
 | [Linting](package.json) | ESLint 10 and React Hooks plugin 7 |
 
-Package manifests declare the supported ranges; the corresponding lockfiles pin the installed versions. The editor and MCP server have separate TypeScript versions.
+Package manifests declare the supported ranges; the corresponding lockfiles pin the installed versions. The editor and `NEW-WEB-APP` use [side-by-side TypeScript versions](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0): `@typescript/compiler-v7` supplies `tsc` 7, while `typescript` supplies the 6.x API for ESLint and tooling. The compiler alias avoids the optional `@typescript/native` peer used by `typescript-eslint`.
 
 </details>
 
@@ -190,6 +190,7 @@ Ordinary access comes from the `AzureDiagarm.User` app role assigned to the `Azu
 > Merging a reviewed change into `main` starts the [protected release workflow](.github/workflows/azurediagarm-sync-deploy.yml). Deployment is gated by required reviewer approval in the GitHub `production` environment. Manual dispatch on `main` is for **upstream synchronization only**, not an ordinary release or rollback. Do not use `azd` or local deployment scripts as substitutes.
 
 The workflow checks the target, current `main` commit, and managed model identities before updating the Container Apps revision. Use the [production runbook](deployment/azurediagarm/README.md) for prerequisites, verification, and safe retries.
+If `main` advances while a release awaits approval, that superseded release skips deployment; approve the newer validated release instead.
 
 ## Contributing and license
 
