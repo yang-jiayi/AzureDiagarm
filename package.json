@@ -54,13 +54,13 @@
   },
   "dependencies": {
     "@azure/msal-browser": "^5.31.2",
-    "@microsoft/applicationinsights-web": "^3.4.7",
+    "@microsoft/applicationinsights-web": "^3.4.8",
     "@types/dagre": "^0.7.54",
     "dagre": "^0.8.5",
     "elkjs": "^0.12.2",
     "html-to-image": "^1.11.13",
     "jszip": "^3.10.2",
-    "lucide-react": "^1.91.0",
+    "lucide-react": "^1.94.0",
     "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
     "pptxgenjs": "^4.0.1",
     "react": "^19.3.1",
@@ -85,7 +85,7 @@
     "playwright": "^1.63.0",
     "tsx": "^4.23.16",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vite": "^8.4.3"
+    "vite": "^8.4.4"
   },
   "overrides": {
     "uuid": "^11.1.1",
