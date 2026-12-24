@@ -57,6 +57,14 @@ changes require explicit review of model identity, hosting, availability and
 commercial approval, together with matching updates to the template and
 release verifier before deployment.
 
+Check throughput separately from model identity. For example, a 50,000 TPM
+allocation is a shared rate limit, not a per-response token ceiling. Azure
+[counts actual input and generated tokens](https://learn.microsoft.com/azure/foundry/openai/how-to/quota#understanding-rate-limits),
+not the requested output limit. Keep `max_output_tokens` at 64,000 for `max`.
+Long or concurrent requests can still exhaust throughput and trigger HTTP 429.
+Confirm the approved allocation can sustain the expected load before rollout;
+neither ARM verification nor an offline Max test proves live capacity.
+
 ### Safe retries and rollbacks
 
 - Compare the run's commit with current `main` before using GitHub's **Re-run jobs**. Retry only a current-main run whose workflow version already contains both source checks. A transient GitHub lookup failure must be resolved, not bypassed.
