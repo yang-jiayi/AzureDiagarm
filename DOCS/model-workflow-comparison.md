@@ -16,8 +16,8 @@ estimated_reading_time: 8
 ## Overview
 
 > Historical benchmark. The model names and measurements below describe the
-> recorded experiment, not the current application. Current managed models are
-> GPT-6.2 Sol (default) and GPT-6.2 Astra, with optional explicitly selected
+> recorded experiment, not the current application. Current managed model is
+> GPT-6.3 Astra, with optional explicitly selected
 > BYO connections; see the [current AI model policy](../README.md#ai-model-policy).
 
 This document compares the architecture workflow narrative quality produced by

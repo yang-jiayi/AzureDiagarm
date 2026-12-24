@@ -109,8 +109,8 @@ export function verifyRuntimeConfiguration(env) {
     'AZURE_TABLES_BUDGET_ENDPOINT',
   );
   const managedModels = policy.managedModelsConfiguration(env);
-  if (managedModels.configured !== true || !managedModels.astra?.configured || !managedModels.sol?.configured) {
-    throw new Error('Both GPT-6.2 model deployments and their exact allowlist are required.');
+  if (managedModels.configured !== true || !managedModels.astra?.configured) {
+    throw new Error('The GPT-6.3 Astra deployment and its exact allowlist are required.');
   }
   if (!accountResourceIdPattern.test(env.AZURE_OPENAI_RESOURCE_ID || '')) {
     throw new Error('AZURE_OPENAI_RESOURCE_ID must identify the approved OpenAI account.');

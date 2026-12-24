@@ -64,7 +64,7 @@ export default function AIConnectionSelector({
       <div className="ai-connection-selector-controls">
         <select id={id} value={settings.activeProfileId ?? ''} disabled={disabled}
           onChange={event => choose(event.target.value || null)}>
-          <option value="">{text('Managed models (per-feature settings)', '管理対象モデル（機能別設定）')}</option>
+          <option value="">{text('Managed GPT-6.3 Astra', '管理対象の GPT-6.3 Astra')}</option>
           {settings.activeProfileId && !active && (
             <option value={settings.activeProfileId} disabled>{text('Missing BYO connection', 'BYO 接続が見つかりません')}</option>
           )}

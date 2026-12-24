@@ -8,7 +8,6 @@ const { deploymentConfig } = require('./deployment-security');
 const { createOpenAIProxyRouter, createOpenAIExecutor, isJsonMediaType } = require('./openai-proxy');
 
 const astraAlias = 'architecture-astra-production';
-const solAlias = 'architecture-sol-production';
 const alias = astraAlias;
 const endpoint = 'https://example.openai.azure.com/';
 const silentLogger = { info() {}, error() {}, warn() {} };
@@ -26,8 +25,8 @@ async function startServer(t, options = {}) {
   const app = express();
   app.use(express.json({ limit: '12mb' }));
   app.use('/api/openai', createOpenAIProxyRouter({
-    endpoint, astraDeployment: astraAlias, solDeployment: solAlias,
-    allowedDeployments: new Set([astraAlias, solAlias]),
+    endpoint, astraDeployment: astraAlias,
+    allowedDeployments: new Set([astraAlias]),
     apiKey: 'test-only-key', logger: silentLogger, ...options,
   }));
   const server = await new Promise(resolve => {
@@ -51,7 +50,7 @@ for (const [label, overrides, status, code] of [
   ['null model', { body: { model: null, input: 'test' } }, 403, 'deployment_not_allowed'],
   ['non-string model', { body: { model: 42, input: 'test' } }, 403, 'deployment_not_allowed'],
   ['forged model', { body: { model: 'gpt-5.6-sol', input: 'test' } }, 403, 'deployment_not_allowed'],
-  ['literal model is not deployment alias', { body: { model: 'gpt-6.2-astra', input: 'test' } }, 403, 'deployment_not_allowed'],
+  ['literal model is not deployment alias', { body: { model: 'gpt-6.3-astra', input: 'test' } }, 403, 'deployment_not_allowed'],
   ['chat completions', { apiFormat: 'chat-completions' }, 400, 'invalid_api_format'],
   ['unsupported Messages format', { apiFormat: 'anthropic-messages' }, 400, 'invalid_api_format'],
   ['unknown format', { apiFormat: 'other' }, 400, 'invalid_api_format'],
@@ -83,11 +82,11 @@ for (const [label, overrides, status, code] of [
 }
 
 for (const options of [
-  { solDeployment: undefined, allowedDeployments: new Set(['gpt-5.6-sol']) },
-  { allowedDeployments: new Set([astraAlias, solAlias, 'gpt-5.6-sol']) },
+  { astraDeployment: undefined, allowedDeployments: new Set(['gpt-5.6-sol']) },
+  { allowedDeployments: new Set([astraAlias, 'gpt-5.6-sol']) },
   { allowedDeployments: new Set(['gpt-5.6-sol']) },
   { allowedDeployments: new Set() },
-  { solDeployment: '../other' },
+  { astraDeployment: '../other' },
 ]) {
   test('stale allowlists cannot authorize a legacy deployment or act as implicit Astra configuration', async t => {
     let touched = false;
@@ -368,8 +367,7 @@ test('budget reservation timeout returns a timeout and settles a late lease with
     mode: 'public',
     endpoint,
     astraDeployment: astraAlias,
-    solDeployment: solAlias,
-    allowedDeployments: new Set([astraAlias, solAlias]),
+    allowedDeployments: new Set([astraAlias]),
     apiKey: 'test-only-key',
     budget: {
       reserve: () => reservation,
@@ -410,8 +408,7 @@ test('client cancellation during budget reservation settles a late lease without
     mode: 'public',
     endpoint,
     astraDeployment: astraAlias,
-    solDeployment: solAlias,
-    allowedDeployments: new Set([astraAlias, solAlias]),
+    allowedDeployments: new Set([astraAlias]),
     apiKey: 'test-only-key',
     budget: {
       reserve: () => reservation,

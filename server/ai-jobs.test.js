@@ -10,11 +10,10 @@ const { createBudgetManager, MemoryBudgetStore } = require('./ai-budget');
 const { createAzureBlobBackend } = require('./diagram-api');
 
 const silent = { error() {}, info() {}, warn() {} };
-const astraAlias = 'gpt-6.2-astra';
-const solAlias = 'gpt-6.2-sol';
+const astraAlias = 'gpt-6.3-astra';
 const envelope = () => ({
-  apiFormat: 'responses', deployment: solAlias,
-  body: { model: solAlias, input: 'private test prompt', reasoning: { effort: 'max' }, max_output_tokens: 32000 },
+  apiFormat: 'responses', deployment: astraAlias,
+  body: { model: astraAlias, input: 'private test prompt', reasoning: { effort: 'max' }, max_output_tokens: 64000 },
 });
 const success = () => new Response(JSON.stringify({ output_text: '{"services":[]}', usage: { total_tokens: 42 } }), {
   headers: { 'Content-Type': 'application/json' },
@@ -46,9 +45,9 @@ async function replica(t, { backend = createMemoryJobBackend(), budget, fetchImp
   });
   app.use('/api/openai', createOpenAIProxyRouter({
     jobs, budget, mode: 'public', logger: silent, allowByoAIEndpoints: true,
-    endpoint: 'https://example.openai.azure.com/', astraDeployment: astraAlias, solDeployment: solAlias,
+    endpoint: 'https://example.openai.azure.com/', astraDeployment: astraAlias,
     credential: { async getToken() { return { token: 'test-only-managed-token' }; } },
-    allowedDeployments: new Set([astraAlias, solAlias]), apiKey: 'test-only-managed-key', fetchImpl,
+    allowedDeployments: new Set([astraAlias]), apiKey: 'test-only-managed-key', fetchImpl,
   }));
   const server = await new Promise(resolve => {
     const value = app.listen(0, '127.0.0.1', () => resolve(value));
@@ -84,7 +83,7 @@ test('Astra async jobs preserve model selection, ownership and idempotency acros
   const id = crypto.randomUUID();
   const request = {
     apiFormat: 'responses', deployment: astraAlias,
-    body: { model: astraAlias, input: 'Private architecture', max_output_tokens: 32000, reasoning: { effort: 'max' } },
+    body: { model: astraAlias, input: 'Private architecture', max_output_tokens: 64000, reasoning: { effort: 'max' } },
   };
   assert.equal((await a.submit(id, request)).status, 202);
   await until(() => b.status(id), value => value.job.status === 'running');
@@ -120,7 +119,7 @@ test('submission finishes before inference; another replica retrieves identical 
   assert.equal((await b.request(`/jobs/${id}/result`)).status, 202);
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].body.reasoning, { effort: 'max' });
-  assert.equal(calls[0].body.max_output_tokens, 32000);
+  assert.equal(calls[0].body.max_output_tokens, 64000);
   assert.equal(calls[0].body.store, false);
   assert.equal(calls[0].body.stream, false);
   pending.resolve(success());
@@ -336,8 +335,8 @@ test('a failed budget renewal stops a long request without an unknown-usage refu
   const settlements = [];
   const execute = createOpenAIExecutor({
     mode: 'public', logger: silent, endpoint: 'https://example.openai.azure.com/',
-    astraDeployment: astraAlias, solDeployment: solAlias,
-    allowedDeployments: new Set([astraAlias, solAlias]), apiKey: 'test-only-key',
+    astraDeployment: astraAlias,
+    allowedDeployments: new Set([astraAlias]), apiKey: 'test-only-key',
     budget: {
       reserve: async () => ({ id: 'lease' }),
       renew: async () => { throw new Error('Lease unavailable'); },

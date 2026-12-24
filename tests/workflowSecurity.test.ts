@@ -322,13 +322,12 @@ test('follow-up contact stays disabled unless client and server opt in together'
   assert.match(feedbackServer, /createArchivedFeedbackContact\(item\.contact\)/);
 });
 
-test('custom AI is an explicit administrator opt-in alongside both managed models', () => {
+test('custom AI is an explicit administrator opt-in alongside managed Astra', () => {
   assert.match(feedbackServer, /allowByoAIEndpoints: deployment\.allowByoAIEndpoints/);
   assert.match(feedbackServer, /runtimeManagedModelsConfiguration\(deployment\.managedModels, deployment\.allowByoAIEndpoints\)/);
   assert.match(resourcesBicep, /param allowByoAIEndpoints bool = false/);
   assert.match(resourcesBicep, /name: 'ALLOW_BYO_AI_ENDPOINTS', value: string\(allowByoAIEndpoints\)/);
-  assert.match(resourcesBicep, /name: 'AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA'/);
-  assert.match(resourcesBicep, /name: 'AZURE_OPENAI_DEPLOYMENT_GPT62SOL'/);
+  assert.match(resourcesBicep, /name: 'AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA'/);
   assert.doesNotMatch(workflow, /vars\.AZURE_FOUNDRY_/);
   assert.match(workflow, /ALLOW_BYO_AI_ENDPOINTS: \$\{\{ vars\.ALLOW_BYO_AI_ENDPOINTS \}\}/);
   assert.doesNotMatch(workflow, /ALLOW_BYO_AI_ENDPOINTS:\s*\$\{\{\s*vars\.ALLOW_BYO_AI_ENDPOINTS\s*\|\|/);
@@ -338,16 +337,15 @@ test('custom AI is an explicit administrator opt-in alongside both managed model
   assert.match(workflow, /echo "allow_byo_ai_endpoints=\$ALLOW_BYO_AI_ENDPOINTS" >> "\$GITHUB_OUTPUT"/);
   assert.match(workflow, /node scripts\/retired-ai-environment\.mjs/);
   assert.match(deployScript, /scripts\/retired-ai-environment\.mjs/);
-  assert.match(workflow, /AZURE_OPENAI_ENDPOINT AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA AZURE_OPENAI_DEPLOYMENT_GPT62SOL AZURE_OPENAI_RESOURCE_ID/);
+  assert.match(workflow, /AZURE_OPENAI_ENDPOINT AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA AZURE_OPENAI_RESOURCE_ID/);
   assert.match(retiredAIEnvironment, /AZURE_FOUNDRY_DEPLOYMENT_OPUS55/);
   assert.match(retiredAIEnvironment, /AZURE_OPENAI_DEPLOYMENT_GPT61SOL/);
 });
 
-test('container model build arguments contain both public routing tuples and no credentials', () => {
+test('container model build arguments contain one public routing tuple and no credentials', () => {
   const allowed = [
     'VITE_AZURE_OPENAI_ENDPOINT',
-    'VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA',
-    'VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL',
+    'VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA',
   ];
   for (const instruction of ['ARG', 'ENV']) {
     const declared = Array.from(dockerfile.matchAll(
@@ -358,12 +356,12 @@ test('container model build arguments contain both public routing tuples and no 
   assert.match(dockerfile, /COPY server\/astra-policy\.js \.\//);
 });
 
-test('the maintained cloud script checks both model identities before build and immediately before update', () => {
+test('the maintained cloud script checks Astra identity before build and immediately before update', () => {
   const modelChecks = Array.from(deployScript.matchAll(/^node .*verify-managed-models\.mjs"$/gm));
   assert.equal(modelChecks.length, 2);
   assert.ok(modelChecks[0].index! < deployScript.indexOf('\naz acr build '));
   assert.match(deployScript, /node "\$SOURCE_DIR\/scripts\/verify-managed-models\.mjs"\r?\naz containerapp update/);
-  assert.match(deployScript, /AZURE_OPENAI_ALLOWED_DEPLOYMENTS must list exactly the two GPT-6\.2 deployments/);
+  assert.match(deployScript, /AZURE_OPENAI_ALLOWED_DEPLOYMENTS must contain only the GPT-6\.3 Astra deployment alias/);
   assert.match(deployScript, /retired_ai_env="\$\(node [^\n]+\)"\r?\n\[\[ -n "\$retired_ai_env" \]\]\r?\nmapfile -t REMOVE_ENV_VARS/);
   assert.doesNotMatch(deployScript, /AZURE_FOUNDRY_/);
   assert.doesNotMatch(deployScript, /AZURE_OPENAI_DEPLOYMENT_(?:GPT5|DEEPSEEK|GROK|KIMI|MISTRAL)/);

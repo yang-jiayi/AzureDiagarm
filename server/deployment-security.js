@@ -36,7 +36,7 @@ function deploymentConfig(env = process.env) {
     if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(env.FRONT_DOOR_ID || '')) missing.push('FRONT_DOOR_ID');
     const byoOnly = allowByoAIEndpoints && !managedModels.configured;
     if (!managedModels.configured && !byoOnly) {
-      missing.push('configured GPT-6.2 Astra and GPT-6.2 Sol deployments, or explicit BYO-only mode without managed settings');
+      missing.push('a configured GPT-6.3 Astra deployment, or explicit BYO-only mode without managed settings');
     }
     if (String(env.AZURE_IMPORT_ENABLED || '').toLowerCase() === 'true') missing.push('AZURE_IMPORT_ENABLED must be false on public deployments');
     if (missing.length) throw new Error(`Public deployment is not safe to start: ${missing.join(', ')}.`);

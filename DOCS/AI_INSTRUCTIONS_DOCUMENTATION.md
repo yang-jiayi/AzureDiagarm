@@ -1,7 +1,7 @@
 # AI Instructions Documentation
 
-**Last Updated**: November 2026\
-**Managed Models**: GPT-6.2 Sol (default) and GPT-6.2 Astra via Azure OpenAI; optional explicitly selected BYO connections
+**Last Updated**: December 2026\
+**Managed model**: GPT-6.3 Astra via Azure OpenAI; optional explicitly selected BYO connections
 
 This document details the AI instructions (system prompts) for the generation, validation, and deployment-guidance agents in the Microsoft Product Architecture Diagram Builder application. Each agent honors the selected managed model or administrator-enabled BYO connection.
 
@@ -9,10 +9,9 @@ This document details the AI instructions (system prompts) for the generation, v
 
 ## Overview
 
-The managed catalog contains GPT-6.2 Sol and GPT-6.2 Astra, with global and
-per-feature model/reasoning preferences stored in localStorage. GPT-6.2 Sol is
-the default. Retired managed-model preferences migrate to Sol; former GPT-6 Astra
-preferences migrate to Astra; historical result
+GPT-6.3 Astra is the only managed model. Global and per-feature reasoning
+preferences are stored in localStorage. Retired managed settings migrate to
+GPT-6.3 Astra, preserving supported efforts. Historical result
 metadata keeps its original model identity without making a retired model an
 executable choice. BYO profiles are separate and use their own explicitly
 configured capabilities; see the [connection guide](BYO-AI-CONNECTIONS.md).
@@ -20,21 +19,19 @@ configured capabilities; see the [connection guide](BYO-AI-CONNECTIONS.md).
 ### Environment Variables
 - `VITE_AZURE_OPENAI_ENDPOINT` - Azure OpenAI endpoint URL (non-secret build-time flag)
 - `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` - server-side runtime config for the `/api/openai` proxy (the key is never bundled; managed identity preferred)
-- `VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA` / `AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA` - GPT-6.2 Astra deployment alias
-- `VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL` / `AZURE_OPENAI_DEPLOYMENT_GPT62SOL` - GPT-6.2 Sol deployment alias
-- `AZURE_OPENAI_ALLOWED_DEPLOYMENTS` - Exactly those two deployment aliases
+- `VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA` / `AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA` - GPT-6.3 Astra deployment alias
+- `AZURE_OPENAI_ALLOWED_DEPLOYMENTS` - Exactly the GPT-6.3 Astra deployment alias
 - `ALLOW_BYO_AI_ENDPOINTS` - Explicit server opt-in for trusted Azure OpenAI / official OpenAI connections; disabled by default
 - Reasoning is configured in the AI settings popover, not an environment variable
 
 ### Managed Model Configuration (from `modelSettingsStore.ts`)
 | Model | Max Completion Tokens | Reasoning | API Format |
 |-------|-----------------------|-----------|------------|
-| GPT-6.2 Sol | 64,000 at `max`; otherwise 32,000 | `low`, `medium`, `high`, `xhigh`, `max`; default `low`; no `none` | Azure OpenAI Responses |
-| GPT-6.2 Astra | 64,000 at `max`; otherwise 32,000 | `low`, `medium`, `high`, `xhigh`, `max`; default `low`; no `none` | Azure OpenAI Responses |
+| GPT-6.3 Astra | 64,000 at `max`; otherwise 32,000 | `low`, `medium`, `high`, `xhigh`, `max`; default `low`; no `none` | Azure OpenAI Responses |
 
 ---
 
-## 1. Main Diagram Generator (GPT-6.2 Sol or GPT-6.2 Astra)
+## 1. Main Diagram Generator (GPT-6.3 Astra)
 
 **File**: `src/services/azureOpenAI.ts` (558 lines)  
 **Function**: `generateArchitectureWithAI(description: string, modelOverride?: ModelOverride)`  
@@ -50,7 +47,7 @@ Generate Azure architecture diagrams with logical service groupings based on nat
 - Analyze user requirements and identify appropriate Azure services
 - Organize services into logical groups (following Microsoft reference architecture patterns)
 - **DO NOT** include position, x, y, width, or height (layout engine calculates automatically)
-- Model selection is captured reactively via `useModelSettings()` hook and passed as `ModelOverride`
+- The selected connection and reasoning effort are captured before async preparation and passed as `ModelOverride`
 
 #### Grouping Patterns
 - **Ingestion/Input Layer**: Web apps, API gateways, Event Hubs
@@ -149,7 +146,7 @@ Generate Azure architecture diagrams with logical service groupings based on nat
 
 ---
 
-## 2. Architecture Validator Agent (GPT-6.2 Sol or GPT-6.2 Astra)
+## 2. Architecture Validator Agent (GPT-6.3 Astra)
 
 **File**: `src/services/architectureValidator.ts` (334 lines)  
 **Function**: `validateArchitecture(..., modelOverride?: ModelOverride)`  
@@ -267,7 +264,7 @@ Validate Azure architectures against the **Azure Well-Architected Framework** (5
 
 ---
 
-## 3. Deployment Guide Generator (GPT-6.2 Sol or GPT-6.2 Astra)
+## 3. Deployment Guide Generator (GPT-6.3 Astra)
 
 **File**: `src/services/deploymentGuideGenerator.ts` (396 lines)  
 **Function**: `generateDeploymentGuide(..., modelOverride?: ModelOverride)`  
@@ -432,8 +429,7 @@ All agents capture the effort-specific budget from `getManagedOutputTokenLimit` 
 
 | Model family | Max Completion Tokens | Reasoning | Notes |
 |--------------|-----------------------|-----------|-------|
-| **GPT-6.2 Sol** | 64,000 at `max`; otherwise 32,000 | `low`, `medium`, `high`, `xhigh`, `max`; default `low`; no `none` | Azure OpenAI Responses |
-| **GPT-6.2 Astra** | 64,000 at `max`; otherwise 32,000 | `low`, `medium`, `high`, `xhigh`, `max`; default `low`; no `none` | Azure OpenAI Responses |
+| **GPT-6.3 Astra** | 64,000 at `max`; otherwise 32,000 | `low`, `medium`, `high`, `xhigh`, `max`; default `low`; no `none` | Azure OpenAI Responses |
 
 ### Per-Agent Behavior
 - **Diagram Generator**: Uses full model token budget
@@ -445,7 +441,7 @@ All agents capture the effort-specific budget from `getManagedOutputTokenLimit` 
 ## API Configuration
 
 ### Managed Request Parameters
-Both managed models use the Azure OpenAI Responses API:
+GPT-6.3 Astra uses the Azure OpenAI Responses API:
 
 ```typescript
 {
@@ -457,8 +453,8 @@ Both managed models use the Azure OpenAI Responses API:
 ```
 
 ### API Route
-GPT-6.2 Astra and Sol requests use the shared Azure OpenAI `/openai/v1/responses`
-route with separate approved deployment aliases. Other managed deployments
+GPT-6.3 Astra requests use the shared Azure OpenAI `/openai/v1/responses`
+route with one approved deployment alias. Other managed deployments
 and formats are rejected. Explicit BYO requests use the
 profile's Responses or Chat Completions format, trusted destination, model
 identifier, and user's key, with the same application access and budget controls.
@@ -501,7 +497,7 @@ Generated by `formatDeploymentGuide(guide)`:
 
 ### Main Diagram Generator
 ```typescript
-const modelOverride = { model: 'gpt-6.2-sol', reasoningEffort: 'medium' } as const;
+const modelOverride = { model: 'gpt-6.3-astra', reasoningEffort: 'medium' } as const;
 const result = await generateArchitectureWithAI(
   "Build a serverless e-commerce platform with AI recommendations",
   modelOverride
@@ -511,7 +507,7 @@ const result = await generateArchitectureWithAI(
 
 ### Architecture Validator
 ```typescript
-const modelOverride = { model: 'gpt-6.2-astra', reasoningEffort: 'medium' } as const;
+const modelOverride = { model: 'gpt-6.3-astra', reasoningEffort: 'medium' } as const;
 const validation = await validateArchitecture(
   services,      // Array of service objects
   connections,   // Array of connection objects
@@ -524,7 +520,7 @@ const validation = await validateArchitecture(
 
 ### Deployment Guide Generator
 ```typescript
-const modelOverride = { model: 'gpt-6.2-astra', reasoningEffort: 'high' } as const;
+const modelOverride = { model: 'gpt-6.3-astra', reasoningEffort: 'high' } as const;
 const guide = await generateDeploymentGuide(
   services,
   connections,
@@ -570,5 +566,5 @@ const guide = await generateDeploymentGuide(
 ---
 
 **Document Version**: 4.0\
-**Managed Models**: GPT-6.2 Sol (default) and GPT-6.2 Astra\
+**Managed model**: GPT-6.3 Astra\
 **Availability**: Requires an operational selected connection; BYO additionally requires administrator opt-in, a key, and verification

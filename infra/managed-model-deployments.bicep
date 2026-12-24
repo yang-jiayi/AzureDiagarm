@@ -1,6 +1,6 @@
-// Explicit opt-in template for the two managed deployments.
+// Explicit opt-in template for the managed GPT-6.3 Astra deployment.
 // Apply only after confirming model availability, regional capacity, quota,
-// pricing, approval and the impact of creating these new deployments.
+// pricing, approval and the impact of creating this new deployment.
 // This template does not update, rename, or delete existing deployments.
 targetScope = 'resourceGroup'
 
@@ -9,52 +9,29 @@ targetScope = 'resourceGroup'
 param openAiAccountName string
 
 @minValue(1)
-@description('GlobalStandard capacity units for GPT-6.2 Astra. Confirm quota and capacity before deployment.')
-param gpt62AstraCapacity int
-
-@minValue(1)
-@description('GlobalStandard capacity units for GPT-6.2 Sol. Confirm quota and capacity before deployment.')
-param gpt62SolCapacity int
+@description('GlobalStandard capacity units for GPT-6.3 Astra. Confirm quota and capacity before deployment.')
+param gpt63AstraCapacity int
 
 resource openAiAccount 'Microsoft.CognitiveServices/accounts@2025-06-01' existing = {
   name: openAiAccountName
 }
 
-resource gpt62Astra 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
+resource gpt63Astra 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
   parent: openAiAccount
-  name: 'gpt-6.2-astra'
+  name: 'gpt-6.3-astra'
   sku: {
     name: 'GlobalStandard'
-    capacity: gpt62AstraCapacity
+    capacity: gpt63AstraCapacity
   }
   properties: {
     model: {
       format: 'OpenAI'
-      name: 'gpt-6.2-astra'
-      version: '2026-11-17'
+      name: 'gpt-6.3-astra'
+      version: '2026-12-11'
     }
     raiPolicyName: 'Microsoft.DefaultV2'
     versionUpgradeOption: 'NoAutoUpgrade'
   }
 }
 
-resource gpt62Sol 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
-  parent: openAiAccount
-  name: 'gpt-6.2-sol'
-  sku: {
-    name: 'GlobalStandard'
-    capacity: gpt62SolCapacity
-  }
-  properties: {
-    model: {
-      format: 'OpenAI'
-      name: 'gpt-6.2-sol'
-      version: '2026-11-17'
-    }
-    raiPolicyName: 'Microsoft.DefaultV2'
-    versionUpgradeOption: 'NoAutoUpgrade'
-  }
-}
-
-output gpt62AstraDeploymentId string = gpt62Astra.id
-output gpt62SolDeploymentId string = gpt62Sol.id
+output gpt63AstraDeploymentId string = gpt63Astra.id

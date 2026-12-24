@@ -38,7 +38,7 @@ for (const provider of ['azure-openai', 'openai'] as const) {
       const saved = await verifiedProfile(client, profile(apiFormat, provider), key);
       client.selectBYOAIProfile(saved.id);
       assert.equal(client.isAnyAIModelConfigured(), true);
-      assert.deepEqual(Object.keys(client.MODEL_CONFIG), ['gpt-6.2-astra', 'gpt-6.2-sol']);
+      assert.deepEqual(Object.keys(client.MODEL_CONFIG), ['gpt-6.3-astra']);
       for (const feature of features) {
         const capture = client.captureRuntimeModelOverride(feature);
         assert.equal(Object.isFrozen(capture.connection), true);
@@ -72,6 +72,26 @@ for (const provider of ['azure-openai', 'openai'] as const) {
     });
   }
 }
+
+test('managed migration never rewrites or replaces a selected BYO deployment named like a retired model', async t => {
+  const custom = { ...profile(), model: 'gpt-6.2-sol' };
+  const entries = new Map([['azure-diagrams-model-settings', JSON.stringify({
+    version: 6, model: 'gpt-6.2-sol', reasoningEffort: 'medium',
+  })]]);
+  t.mock.method(globalThis, 'fetch', async (url: unknown) => {
+    assert.equal(url, '/api/runtime-config');
+    return capabilityResponse();
+  });
+  const { client } = await loadBYOClient({ version: 3, profiles: [custom], activeProfileId: custom.id }, undefined, entries);
+  await client.loadRuntimeConfig();
+  assert.equal(client.getEffectiveAIModelInfo('validation').model, custom.model);
+  assert.throws(() => client.resolveAIModelRuntime('validation'), { code: 'byo_key_required' });
+  client.selectBYOAIProfile(null);
+  const managed = client.resolveAIModelRuntime('validation');
+  assert.equal(managed.model, 'gpt-6.3-astra');
+  assert.equal(managed.reasoningEffort, 'medium');
+  assert.equal(client.getBYOAISettings().profiles[0].model, custom.model);
+});
 
 test('connection testing always re-reads server opt-in and cannot use a stale enabled UI flag', async t => {
   let enabled = true;
@@ -126,10 +146,10 @@ test('forged executable fields and legacy managed models are rejected even while
   client.selectBYOAIProfile(saved.id);
   for (const override of [
     { model: 'gpt-5.6-sol', reasoningEffort: 'max' },
-    { model: 'gpt-6.2-sol', reasoningEffort: 'max', forceManaged: true },
-    { model: 'gpt-6.2-sol', reasoningEffort: 'max', byo: { apiKey: key } },
-    { model: 'gpt-6.2-sol', reasoningEffort: 'max', deployment: saved.model },
-    { model: 'gpt-6.2-sol', reasoningEffort: 'max', connection: { source: 'bring-your-own', profileId: saved.id } },
+    { model: 'gpt-6.3-astra', reasoningEffort: 'max', forceManaged: true },
+    { model: 'gpt-6.3-astra', reasoningEffort: 'max', byo: { apiKey: key } },
+    { model: 'gpt-6.3-astra', reasoningEffort: 'max', deployment: saved.model },
+    { model: 'gpt-6.3-astra', reasoningEffort: 'max', connection: { source: 'bring-your-own', profileId: saved.id } },
   ]) assert.throws(() => Reflect.apply(client.resolveAIModelRuntime, undefined, ['validation', override]));
   const capture = client.captureRuntimeModelOverride('validation');
   assert.throws(() => client.resolveAIModelRuntime('validation', {
@@ -624,7 +644,7 @@ test('completed BYO guide and Bicep ZIP filenames retain artifact provenance aft
 
 for (const [label, provenance] of [
   ['BYO MAX', { source: 'bring-your-own', model: 'BYO original profile', deployment: 'actual-review-alias', reasoningEffort: 'max' }],
-  ['managed Astra MAX', { source: 'managed', model: 'GPT-6.2 Sol', reasoningEffort: 'max' }],
+  ['managed Astra MAX', { source: 'managed', model: 'GPT-6.3 Astra', reasoningEffort: 'max' }],
   ['historical model', { model: 'gpt-5.6-terra', reasoningEffort: 'high' }],
   ['missing provenance', undefined],
 ] as const) {

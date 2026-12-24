@@ -39,18 +39,14 @@ function byoEndpointsEnabled(env = process.env) {
 }
 
 function managedModelsConfiguration(env = process.env) {
-  const definitions = [
-    { key: 'astra', model: 'gpt-6.2-astra', deploymentKey: 'AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA' },
-    { key: 'sol', model: 'gpt-6.2-sol', deploymentKey: 'AZURE_OPENAI_DEPLOYMENT_GPT62SOL' },
-  ];
+  const astra = { model: 'gpt-6.3-astra', apiFormat: 'responses' };
+  const deployment = env.AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA || '';
   const endpoint = env.AZURE_OPENAI_ENDPOINT || '';
-  const allowed = (env.AZURE_OPENAI_ALLOWED_DEPLOYMENTS || '').split(',').map(value => value.trim()).filter(Boolean);
-  const deployments = definitions.map(({ key, model, deploymentKey }) => ({
-    key, model, apiFormat: 'responses', deploymentKey, deployment: env[deploymentKey] || '',
-  }));
-  const noManagedSettings = deployments.every(item => !item.deployment)
-    && !endpoint && !allowed.length && !env.AZURE_OPENAI_RESOURCE_ID && !env.AZURE_OPENAI_API_KEY;
+  const allowed = env.AZURE_OPENAI_ALLOWED_DEPLOYMENTS || '';
+  const noManagedSettings = !deployment && !endpoint && !allowed && !env.AZURE_OPENAI_RESOURCE_ID && !env.AZURE_OPENAI_API_KEY;
   for (const name of [
+    'AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA', 'AZURE_OPENAI_DEPLOYMENT_GPT62SOL',
+    'VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA', 'VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL',
     'AZURE_OPENAI_DEPLOYMENT_GPT6ASTRA', 'AZURE_OPENAI_DEPLOYMENT_GPT61SOL',
     'AZURE_FOUNDRY_ENDPOINT', 'AZURE_FOUNDRY_RESOURCE_ID',
     'AZURE_FOUNDRY_DEPLOYMENT_OPUS55', 'AZURE_FOUNDRY_ALLOWED_DEPLOYMENTS',
@@ -60,30 +56,26 @@ function managedModelsConfiguration(env = process.env) {
   }
   if (noManagedSettings) {
     return {
-      astra: { model: 'gpt-6.2-astra', apiFormat: 'responses', configured: false, deployment: null, endpoint: null },
-      sol: { model: 'gpt-6.2-sol', apiFormat: 'responses', configured: false, deployment: null, endpoint: null },
+      astra: { ...astra, configured: false, deployment: null, endpoint: null },
       configured: false,
     };
   }
-  const hasBothDeployments = deployments.every(item => DEPLOYMENT_NAME_RE.test(item.deployment));
-  const exactAllowlist = allowed.length === 2 && new Set(allowed).size === 2
-    && deployments.every(item => allowed.includes(item.deployment));
-  if (!hasBothDeployments || deployments[0].deployment === deployments[1].deployment || !exactAllowlist) {
-    throw new Error('GPT-6.2 Astra and GPT-6.2 Sol require distinct aliases and an exact two-deployment AZURE_OPENAI_ALLOWED_DEPLOYMENTS allowlist.');
+  if (!DEPLOYMENT_NAME_RE.test(deployment) || allowed !== deployment) {
+    throw new Error('GPT-6.3 Astra requires a valid alias and AZURE_OPENAI_ALLOWED_DEPLOYMENTS set to exactly that alias.');
   }
-  const normalizedEndpoint = normalizeAzureOpenAIEndpoint(endpoint);
-  const routes = Object.fromEntries(deployments.map(({ key, model, apiFormat, deployment }) => [
-    key, { model, apiFormat, configured: true, deployment, endpoint: normalizedEndpoint },
-  ]));
-  return { ...routes, configured: true };
+  return {
+    astra: { ...astra, configured: true, deployment, endpoint: normalizeAzureOpenAIEndpoint(endpoint) },
+    configured: true,
+  };
 }
 
 function runtimeManagedModelsConfiguration(config, allowByoAIEndpoints = false) {
+  const { model, apiFormat, deployment, configured } = config.astra;
   return {
     features: { bringYourOwnAI: allowByoAIEndpoints === true },
     ai: {
-      defaultModel: 'gpt-6.2-sol', configured: config.configured,
-      models: [config.astra, config.sol].map(({ model, apiFormat, deployment, configured }) => ({ model, apiFormat, deployment, configured })),
+      defaultModel: model, configured,
+      models: [{ model, apiFormat, deployment, configured }],
     },
   };
 }

@@ -331,8 +331,7 @@ test('new-tenant preflight selects one access store and preserves production run
   const policyPreflight = deploy.indexOf('Verify storage policy exemption before Azure changes');
   assert.ok(policyPreflight > preservation && policyPreflight < extensions);
   assert.match(deploy, /AZURE_TABLES_ACCESS_ENDPOINT: \$\{\{ vars\.AZURE_TABLES_ACCESS_ENDPOINT \}\}/);
-  assert.match(deploy, /AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA: \$\{\{ vars\.AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA \}\}/);
-  assert.match(deploy, /AZURE_OPENAI_DEPLOYMENT_GPT62SOL: \$\{\{ vars\.AZURE_OPENAI_DEPLOYMENT_GPT62SOL \}\}/);
+  assert.match(deploy, /AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA: \$\{\{ vars\.AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA \}\}/);
   assert.match(deploy, /AZURE_OPENAI_RESOURCE_ID: \$\{\{ vars\.AZURE_OPENAI_RESOURCE_ID \}\}/);
   assert.match(deploy, /node scripts\/verify-deployment-preflight\.mjs runtime-config/);
   assert.match(deploy, /node scripts\/verify-deployment-preflight\.mjs preserve-runtime/);
@@ -498,7 +497,7 @@ ${body}
 });
 
 for (const scenario of ['invalid-byo-policy', 'model-rejected', 'source-rejected', 'approved-byo-true', 'approved-byo-false']) {
-  test(`the approved BYO policy, both model checks and current-main guards precede revision mutation: ${scenario}`, () => {
+  test(`the approved BYO policy, model identity check and current-main guards precede revision mutation: ${scenario}`, () => {
     const approved = scenario.startsWith('approved-');
     const byoFlag = scenario === 'invalid-byo-policy' ? 'TRUE' : scenario === 'approved-byo-false' ? 'false' : 'true';
     const boundary = stepSource('Deploy the new Container Apps revision').match(
@@ -509,8 +508,8 @@ for (const scenario of ['invalid-byo-policy', 'model-rejected', 'source-rejected
       const script = `
 set -Eeuo pipefail
 export AZURE_OPENAI_ENDPOINT=https://verified.openai.azure.com/
-export AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA=astra-prod AZURE_OPENAI_DEPLOYMENT_GPT62SOL=sol-prod
-export AZURE_OPENAI_ALLOWED_DEPLOYMENTS=astra-prod,sol-prod
+export AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA=astra-prod
+export AZURE_OPENAI_ALLOWED_DEPLOYMENTS=astra-prod
 export AZURE_OPENAI_RESOURCE_ID=/subscriptions/11111111-1111-1111-1111-111111111111/resourceGroups/approved/providers/Microsoft.CognitiveServices/accounts/openai
 export ALLOW_BYO_AI_ENDPOINTS='${byoFlag}'
 update_args=(--image approved-test-image)

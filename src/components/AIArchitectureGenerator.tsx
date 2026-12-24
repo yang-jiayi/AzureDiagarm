@@ -17,8 +17,6 @@ import {
   FEATURE_CONFIG,
   getReasoningEffortLabel,
   getSupportedReasoningEfforts,
-  getAvailableModels,
-  isModelType,
   updateFeatureOverride,
 } from '../stores/modelSettingsStore';
 import { trackImageImport } from '../services/telemetryService';
@@ -1029,17 +1027,7 @@ const AIArchitectureGenerator: React.FC<AIArchitectureGeneratorProps> = ({
     return (
       <div className="ai-modal-model-group" key={feature}>
         <span className="ai-modal-model-label">{label}</span>
-        <select className="ai-modal-model-select"
-          value={featureSettings.model} disabled={isGenerating}
-          aria-label={`${translate(FEATURE_CONFIG[feature].displayName)} - ${localize(language, { en: 'Model', ja: 'モデル' })}`}
-          onChange={event => {
-            if (isModelType(event.target.value)) updateFeatureOverride(feature, {
-              model: event.target.value, reasoningEffort: featureSettings.reasoningEffort,
-            });
-          }}>
-          {Object.keys(MODEL_CONFIG).filter(isModelType).map(model => <option key={model} value={model}
-            disabled={!getAvailableModels().includes(model)}>{MODEL_CONFIG[model].displayName}</option>)}
-        </select>
+        <strong>{config.displayName}</strong>
         {config.isReasoning && (
           <>
             <span className="ai-modal-model-label">{t("Reasoning:")}</span>
@@ -1448,9 +1436,9 @@ const AIArchitectureGenerator: React.FC<AIArchitectureGeneratorProps> = ({
                 </div>
                 <span className="model-change-hint">
                   {selectedConnection.source === 'bring-your-own'
-                    ? localize(language, { en: 'All outputs use the selected profile’s capabilities and limits. Managed model reasoning settings do not apply.', ja: 'すべての出力で選択中のプロファイルの機能と上限を使用します。管理対象の モデルの推論設定は適用されません。' })
+                    ? localize(language, { en: 'All outputs use the selected profile’s capabilities and limits. Managed model reasoning settings do not apply.', ja: 'すべての出力で選択中のプロファイルの機能と上限を使用します。管理対象モデルの推論設定は適用されません。' })
                     : mode === 'both'
-                    ? localize(language, { en: 'Each output uses its selected managed model and reasoning settings.', ja: '各出力で選択した管理対象モデルと推論強度を使用します。' })
+                    ? localize(language, { en: 'Each output uses its own reasoning setting.', ja: '各出力で設定した推論強度を使用します。' })
                     : localize(language, { en: 'Reasoning is also configurable in AI model settings.', ja: '推論強度はAIモデル設定でも変更できます。' })}
                 </span>
               </div>

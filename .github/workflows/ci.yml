@@ -83,8 +83,7 @@ jobs:
         run: |
           docker build \
             --build-arg VITE_AZURE_OPENAI_ENDPOINT=https://container-test.openai.azure.com/ \
-            --build-arg VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA=gpt-6.2-astra \
-            --build-arg VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL=gpt-6.2-sol \
+            --build-arg VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA=gpt-6.3-astra \
             --tag azurediagarm-validation:"${GITHUB_SHA}" .
 
       - name: Start all runtime processes and verify readiness
@@ -97,9 +96,8 @@ jobs:
             --env AI_BUDGET_STORE=memory \
             --env MCP_ENABLED=true \
             --env AZURE_OPENAI_ENDPOINT=https://container-test.openai.azure.com/ \
-            --env AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA=gpt-6.2-astra \
-            --env AZURE_OPENAI_DEPLOYMENT_GPT62SOL=gpt-6.2-sol \
-            --env AZURE_OPENAI_ALLOWED_DEPLOYMENTS=gpt-6.2-astra,gpt-6.2-sol \
+            --env AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA=gpt-6.3-astra \
+            --env AZURE_OPENAI_ALLOWED_DEPLOYMENTS=gpt-6.3-astra \
             azurediagarm-validation:"${GITHUB_SHA}")"
           cleanup() {
             status=$?

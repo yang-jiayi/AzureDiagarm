@@ -7,7 +7,7 @@ The production site is deployed to Azure Container Apps and exposed only through
 - Azure Front Door uses the Standard tier, matching the `SQLServerEvo_rg` reference architecture.
 - The candidate workflow preserves the observed Consumption workload profile maximum of 3 replicas (minimum 1). The no-reduction guard remains enabled and rejects any deployment that would lower the current maximum.
 - Images use the existing `sqlserverevoacr` Basic registry instead of creating another paid registry.
-- Managed AI uses GPT-6.2 Astra and GPT-6.2 Sol (Azure OpenAI) deployments in the existing account. Both deployment aliases and the exact two-name allowlist must agree. The production release verifies endpoint ownership and actual model/version identity through ARM. Existing GPT-6 Astra, GPT-6.1 Sol, and GPT-5.6 deployments are retained but are not part of active managed execution.
+- Managed AI uses only GPT-6.3 Astra on the existing Azure OpenAI account. Keep the GPT-6.2 Astra and Sol deployments intact for rollback. Their aliases are not fallbacks.
 - Upstream merging requires manual dispatch on `main`; deployments run automatically for validated changes pushed to `main`.
 - Azure Communication Services sends deployment-result and upstream-validation-failure notifications. A deployment rejected by the initial source guard stops before Azure sign-in and does not send a deployment email.
 
@@ -37,14 +37,21 @@ These are not pre-approved merely because they are documented. The candidate kee
 
 Ordinary releases use the committed `.github/upstream-baseline.json` rather than fetching upstream. The record must identify the approved repository and a full commit in the checkout's ancestry. Keep the record, `scripts/upstream-baseline.mjs`, and the workflow in the same change; an absent or invalid committed record fails closed. Guarded synchronization requires the fetched upstream history to retain the approved baseline and advances the record only after protected-file review and successful merge selection.
 
-Set `AZURE_OPENAI_RESOURCE_ID` to the full resource ID for the configured
-endpoint. Before image publication and revision update, model preflight uses ARM
-reads to verify endpoint ownership, the `OpenAI` account kind, and successfully
-provisioned identities `OpenAI/gpt-6.2-astra` and `OpenAI/gpt-6.2-sol`, both
-version `2026-11-17`. Lookup failures or aliases resolving to other models block
+Before merging, confirm the approved deployment exists. Set the production variable
+`AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA` to its actual alias, not a 6.2 alias.
+Keep `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_RESOURCE_ID` matched to the same
+account. The workflow derives the build-time `VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA`
+and the exact single-entry `AZURE_OPENAI_ALLOWED_DEPLOYMENTS` from that alias.
+The active revision removes the `GPT62ASTRA` and `GPT62SOL` settings (including
+`VITE_` variants); do not edit the previous revision.
+
+Before Azure changes, image publication and revision update, preflight uses ARM
+reads to verify endpoint ownership, the `OpenAI` account kind, and successful
+provisioning of `OpenAI/gpt-6.3-astra`, version `2026-12-11`.
+Lookup failures or aliases resolving to other models block
 release. This check does not perform inference, provision or delete resources,
-or grant roles. `infra/managed-model-deployments.bicep` describes only these
-two deployments, uses GlobalStandard capacity units and `NoAutoUpgrade`, and
+or grant roles. `infra/managed-model-deployments.bicep` describes only the new
+deployment, uses GlobalStandard capacity units and `NoAutoUpgrade`, and
 does not modify the existing account or legacy deployments. Model-version
 changes require explicit review of model identity, hosting, availability and
 commercial approval, together with matching updates to the template and
@@ -72,7 +79,7 @@ The standalone MCP image is also built from the repository root (`docker build -
 - WAF runs in Prevention mode with rate limiting and known AI crawler `User-Agent` blocking.
 - The origin validates `X-Azure-FDID`, preventing direct Container Apps access from bypassing WAF.
 - Application responses include anti-indexing headers and `robots.txt`; these controls discourage compliant crawlers while WAF handles known automated clients.
-- Managed GPT-6.2 Astra and Sol requests use their allowlisted Azure OpenAI deployment aliases and are proxied server-side with the app's managed identity; no managed credential is embedded in the browser bundle. BYO requests use only the supplied user's key, never the app identity or a managed server-side key. BYO keys remain in tab memory and request transit, not saved profiles, diagrams, telemetry, or deployment settings.
+- Managed GPT-6.3 Astra requests use the allowlisted Azure OpenAI deployment alias and are proxied server-side with the app's managed identity; no managed credential is embedded in the browser bundle. BYO requests use only the supplied user's key, never the app identity or a managed server-side key. BYO keys remain in tab memory and request transit, not saved profiles, diagrams, telemetry, or deployment settings.
 - Diagram blobs and shared rate-limit tables use one keyless storage account with shared-key access, public blobs, and public-network access disabled. A Network Security Perimeter is the intentional ingress control.
 - Defender for Storage is explicitly overridden at the account: sensitive-data discovery remains enabled, while on-upload malware scanning is disabled because its Event Grid integration is incompatible with the perimeter. The deployment workflow enforces this state to prevent recurring authorization failures.
 - The resource-scoped `AzureDiagarm-Storage-NSP` exemption records the NSP as the mitigating control for applicable Private Link and VNet-rule audits in the policy initiative actually assigned to the target. Before any Azure resource changes, the workflow queries applicable assignments with `--filter 'atScope()'`, then accepts only `Azure_Security_Baseline` at the tenant management-group scope with the expected initiative ID; child-scope assignments are not substitutes. It validates the exemption's ARM resource ID for the exact storage-account scope, its assignment binding, `Mitigated` category, future expiry, and every applicable reference present in that initiative. It does not skip a missing exemption or require references absent from the initiative. The read-only preflight found two of the six previously assumed reference candidates in the current initiative. The exemption currently expires on 2027-08-04, so the design must be reviewed. Do not add a Private Endpoint until Container Apps has a verified VNet and private-DNS path.
