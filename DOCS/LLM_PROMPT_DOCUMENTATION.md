@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document explains the AI/LLM instructions used to generate Azure architecture diagrams from natural language descriptions. Users can select managed **GPT-6.2 Sol** (the default) or **GPT-6.2 Astra**, or explicitly select an administrator-enabled BYO connection. Structured prompts and response validation convert requirements into architecture diagrams. All model traffic uses the protected `/api/openai` proxy. Managed credentials are never bundled; BYO keys are entered by the user and retained only in tab memory.
+This document explains the AI/LLM instructions used to generate Azure architecture diagrams from natural language descriptions. Users can select managed **GPT-6.3 Astra**, or explicitly select an administrator-enabled BYO connection. Structured prompts and response validation convert requirements into architecture diagrams. All model traffic uses the protected `/api/openai` proxy. Managed credentials are never bundled; BYO keys are entered by the user and retained only in tab memory.
 
 ## Architecture
 
@@ -270,26 +270,24 @@ message queue, and Redis cache
 
 ### Environment Variables
 ```bash
-# Build-time (non-secret): endpoint and deployment names. Managed requests are
+# Build-time (non-secret): endpoint and deployment alias. Managed requests are
 # proxied server-side and credentials are never bundled.
 VITE_AZURE_OPENAI_ENDPOINT=https://your-openai.openai.azure.com/
-VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA=gpt-6.2-astra
-VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL=gpt-6.2-sol
+VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA=gpt-6.3-astra
 # Matching server-side runtime configuration:
 AZURE_OPENAI_ENDPOINT=https://your-openai.openai.azure.com/
-AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA=gpt-6.2-astra
-AZURE_OPENAI_DEPLOYMENT_GPT62SOL=gpt-6.2-sol
-AZURE_OPENAI_ALLOWED_DEPLOYMENTS=gpt-6.2-astra,gpt-6.2-sol
+AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA=gpt-6.3-astra
+AZURE_OPENAI_ALLOWED_DEPLOYMENTS=gpt-6.3-astra
 # Optional server policy; users enter their own keys in the connection dialog.
 ALLOW_BYO_AI_ENDPOINTS=false
 ```
 
 ### Managed Model API Configuration
-- **Models**: GPT-6.2 Astra and GPT-6.2 Sol via Azure OpenAI Responses
-- **Max tokens**: Both models use 64,000 at `max` effort and 32,000 at other efforts, including reasoning/thinking tokens
-- **Response format**: Both models use JSON object output and the same application-level validation
-- **Reasoning**: Both support `low`, `medium`, `high`, `xhigh`, and `max` (default `low`; no `none`)
-- **Model policy**: Select either managed model globally or per feature; no automatic fallback
+- **Model**: GPT-6.3 Astra via Azure OpenAI Responses
+- **Max tokens**: GPT-6.3 Astra uses 64,000 at `max` effort and 32,000 at other efforts, including reasoning/thinking tokens
+- **Response format**: GPT-6.3 Astra uses JSON object output and the same application-level validation
+- **Reasoning**: `low`, `medium`, `high`, `xhigh`, and `max` (default `low`; no `none`)
+- **Model policy**: One managed model, global or per-feature reasoning, no automatic fallback
 
 BYO uses the selected profile's model, Responses/Chat Completions format, and
 capability settings without replacing these architecture prompts or response
@@ -315,7 +313,7 @@ validation. See the [BYO connection guide](BYO-AI-CONNECTIONS.md) and
 1. **Token limit**: Very large architectures may exceed model-specific limits
 2. **Icon availability**: Limited to 714 icons across 29 categories
 3. **Connection complexity**: Cannot represent all possible Azure connection types
-4. **AI accuracy**: Either managed model or a BYO model can misidentify services or omit requirements; validate generated output before applying it
+4. **AI accuracy**: Both managed and BYO models can misidentify services or omit requirements; validate generated output before applying it
 
 ## Future Enhancements
 
@@ -336,4 +334,4 @@ Potential improvements to the prompt:
 
 **Version**: 3.0  
 **Last Updated**: November 2026\
-**Managed Models**: GPT-6.2 Sol (default) and GPT-6.2 Astra; optional explicitly selected BYO connection
+**Managed model**: GPT-6.3 Astra; optional explicitly selected BYO connection

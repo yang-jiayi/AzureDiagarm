@@ -5,8 +5,7 @@
 
 interface ImportMetaEnv {
   readonly VITE_APP_TITLE: string
-  readonly VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA?: string
-  readonly VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL?: string
+  readonly VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA?: string
   // add more env variables here
 }
 

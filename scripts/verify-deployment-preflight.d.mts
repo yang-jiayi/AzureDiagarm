@@ -16,8 +16,7 @@ export interface ManagedModel {
 }
 
 export interface ManagedModelsConfiguration {
-  sol: ManagedModel;
-  opus: ManagedModel;
+  astra: ManagedModel;
   configured: boolean;
 }
 

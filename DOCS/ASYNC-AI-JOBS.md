@@ -3,7 +3,7 @@
 Generation is submitted as an authenticated background job. The browser uses
 separate short HTTP requests for status and result retrieval instead of keeping
 one generation request open beyond the former 210-second server deadline.
-Managed GPT-6.2 Astra, GPT-6.2 Sol, and explicitly selected BYO
+Managed GPT-6.3 Astra and explicitly selected BYO
 Responses/Chat Completions connections use the same job lifecycle. Connection
 tests remain synchronous.
 
@@ -27,7 +27,7 @@ provider, prompt and output cap are not reduced to hide slow responses.
 The worker uses a bounded native HTTPS request with TCP keepalive probes,
 rather than fetch's independent five-minute response-headers deadline.
 
-Managed GPT-6.2 Astra and Sol use a **64,000-token output budget at max
+Managed GPT-6.3 Astra uses a **64,000-token output budget at max
 reasoning**, including hidden reasoning tokens; other efforts retain 32,000.
 The captured request preserves this effort-specific budget across asynchronous
 preparation. BYO output limits remain capped at 32,768. A larger budget is a

@@ -10,7 +10,7 @@ import { awaitWithAISignal, isBYOAIEnabledOnServer, runtimeConfigCancellationErr
 import { fetchAIJob } from './aiJobTransport';
 
 /**
- * Managed GPT-6.2 Responses and explicitly selected BYO boundary.
+ * Managed GPT-6.3 Astra Responses and explicitly selected BYO boundary.
  */
 
 export type ApiFormat = 'responses' | 'chat-completions';
@@ -417,7 +417,7 @@ export function proxyErrorMessageForCode(
     case 'edge_request_blocked':
       return 'The request was blocked before it reached the AI provider. Reduce the request size or contact the administrator.';
     case 'deployment_not_allowed':
-      return 'Only configured GPT-6.2 Astra or GPT-6.2 Sol deployments can run.';
+      return 'Only the configured GPT-6.3 Astra deployment can run.';
     case 'managed_model_not_configured':
       return 'The selected managed model is not configured. Contact the application administrator.';
     case 'proxy_not_configured':

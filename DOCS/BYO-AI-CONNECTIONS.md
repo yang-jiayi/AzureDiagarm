@@ -1,6 +1,6 @@
 # Bring Your Own AI Connections
 
-The default managed selection is GPT-6.2 Sol; GPT-6.2 Astra is also selectable.
+GPT-6.3 Astra is the only managed model.
 BYO is a separate, explicit choice for a user's own Azure OpenAI or official
 OpenAI model. It does not reenable retired managed deployments or multi-model
 comparison.
@@ -13,8 +13,8 @@ policy to the browser; the proxy enforces it independently on every request.
 Public authentication, same-origin checks, rate limits, and shared AI budgets
 still apply, including to connection tests.
 
-For this production fork, release preflight verifies both exact GPT-6.2
-identities and versions, the shared OpenAI account kind, and endpoint ownership.
+For this production fork, release preflight verifies the GPT-6.3 Astra
+identity and exact version, the OpenAI account kind, and endpoint ownership.
 BYO does not grant access to another Azure resource, provision a deployment,
 increase quotas, or borrow the application's managed identity.
 
@@ -56,7 +56,7 @@ Generation uses [asynchronous jobs](ASYNC-AI-JOBS.md), while connection tests
 remain synchronous. The key is sent only with job submission, not subsequent
 status/result/cancel requests, and is not persisted in job storage.
 
-Choose **managed GPT-6.2 Sol** or **GPT-6.2 Astra** explicitly to switch back
+Choose **managed GPT-6.3 Astra** explicitly to switch back
 from BYO. A missing key, disabled server policy, invalid profile, or provider
 failure never triggers a managed-model switch automatically.
 

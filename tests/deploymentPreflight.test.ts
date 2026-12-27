@@ -32,9 +32,8 @@ const tableRuntime = {
   AZURE_TABLES_BUDGET_ENDPOINT: budgetEndpoint,
   AZURE_OPENAI_ENDPOINT: 'https://example.openai.azure.com/',
   AZURE_OPENAI_RESOURCE_ID: openAiResourceId,
-  AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA: 'astra-prod',
-  AZURE_OPENAI_DEPLOYMENT_GPT62SOL: 'sol-prod',
-  AZURE_OPENAI_ALLOWED_DEPLOYMENTS: 'astra-prod,sol-prod',
+  AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA: 'astra-prod',
+  AZURE_OPENAI_ALLOWED_DEPLOYMENTS: 'astra-prod',
 };
 const assignments = [{
   name: 'Azure_Security_Baseline',
@@ -93,17 +92,10 @@ test('requires explicit production runtime settings and bounded numeric budgets'
     budgetEndpoint,
     managedModels: {
       astra: {
-        model: 'gpt-6.2-astra',
+        model: 'gpt-6.3-astra',
         apiFormat: 'responses',
         configured: true,
         deployment: 'astra-prod',
-        endpoint: 'https://example.openai.azure.com/',
-      },
-      sol: {
-        model: 'gpt-6.2-sol',
-        apiFormat: 'responses',
-        configured: true,
-        deployment: 'sol-prod',
         endpoint: 'https://example.openai.azure.com/',
       },
       configured: true,
@@ -123,8 +115,7 @@ test('requires explicit production runtime settings and bounded numeric budgets'
     ['AI_MAX_CONCURRENT_REQUESTS', undefined, /AI_MAX_CONCURRENT_REQUESTS/],
     ['AI_MAX_CONCURRENT_REQUESTS', '9007199254740992', /AI_MAX_CONCURRENT_REQUESTS/],
     ['AZURE_TABLES_BUDGET_ENDPOINT', undefined, /AZURE_TABLES_BUDGET_ENDPOINT/],
-    ['AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA', undefined, /require|managed model/i],
-    ['AZURE_OPENAI_DEPLOYMENT_GPT62SOL', undefined, /require|managed model/i],
+    ['AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA', undefined, /require|managed model/i],
     ['AZURE_OPENAI_ALLOWED_DEPLOYMENTS', 'astra-prod,other', /require|managed model/i],
     ['AZURE_OPENAI_RESOURCE_ID', 'invalid', /AZURE_OPENAI_RESOURCE_ID/],
   ] as const) {

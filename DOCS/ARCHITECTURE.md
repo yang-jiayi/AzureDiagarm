@@ -1,10 +1,10 @@
 # Microsoft Product Architecture Diagram Builder - System Architecture
 
-**Last Updated**: November 2026 (GPT-6.2 managed model routing)
+**Last Updated**: December 2026 (GPT-6.3 managed model routing)
 
 ## Overview
 
-The Microsoft Product Architecture Diagram Builder is a web-based tool that uses AI to generate Azure architecture diagrams with real-time pricing estimates. Built with React, TypeScript, and Vite, it provides managed **GPT-6.2 Astra** and **GPT-6.2 Sol** through Azure OpenAI Responses, plus separately selected, administrator-enabled BYO connections for diagram generation, validation, and Infrastructure as Code. The Azure Retail Prices API provides cost estimation across **8 regions** (PAYG and 1-year Reserved), including Microsoft Fabric capacity and OneLake.
+The Microsoft Product Architecture Diagram Builder is a web-based tool that uses AI to generate Azure architecture diagrams with real-time pricing estimates. Built with React, TypeScript, and Vite, it provides managed **GPT-6.3 Astra** through Azure OpenAI Responses, plus separately selected, administrator-enabled BYO connections for diagram generation, validation, and Infrastructure as Code. The Azure Retail Prices API provides cost estimation across **8 regions** (PAYG and 1-year Reserved), including Microsoft Fabric capacity and OneLake.
 
 A lightweight Express.js **token server** (`127.0.0.1:3001`, co-located with nginx in the container) is the security boundary: it proxies AI traffic (`/api/openai`) without exposing managed credentials to the browser, grounds deployment guides in Microsoft Learn (`/api/docs-search`), delivers feedback by email with optional Table Storage or Cosmos DB archives (`/api/feedback`), and issues keyless Speech tokens (`/api/speech-token`). BYO requests carry the user's own tab-memory key through the proxy to the approved destination; they never borrow managed credentials.
 
@@ -32,7 +32,7 @@ graph TB
     end
 
     subgraph "State Management"
-        ModelStore[Model Settings Store<br/>2 managed models]
+        ModelStore[Model Settings Store<br/>1 managed model]
     end
 
     subgraph "Data Layer"
@@ -47,7 +47,7 @@ graph TB
     end
 
     subgraph "External APIs"
-        OpenAI[Azure OpenAI Responses API<br/>GPT-6.2 Astra + GPT-6.2 Sol]
+        OpenAI[Azure OpenAI Responses API<br/>GPT-6.3 Astra]
         LearnMCP[Microsoft Learn MCP]
         AzureAPI[Azure Retail Prices API]
         Cosmos[(Azure Cosmos DB)]
@@ -90,7 +90,7 @@ graph LR
         Canvas[Diagram Canvas]
         Sidebar[Service Sidebar]
         RegionSel[Region Selector]
-        ModelSel[Model Selector]
+        ModelSel[AI connection and reasoning]
         Toolbar[Toolbar & Export]
     end
     
@@ -102,8 +102,7 @@ graph LR
         AIGen[AI Architecture Generator]
         ValModal[Validation Modal]
         DeployModal[Deployment Guide Modal]
-        CompareModal[Compare Models Modal]
-        CompareValModal[Compare Validation Modal]
+        Connections[AI Connections Dialog]
         VerHistory[Version History Modal]
         ImgUpload[Image Uploader]
         RefViewer[Reference Image Viewer]
@@ -165,7 +164,7 @@ graph LR
     TS --> Cosmos
 
     subgraph External["External APIs"]
-        OpenAI[Azure OpenAI API<br/>12 Models]
+        OpenAI[Azure OpenAI Responses<br/>GPT-6.3 Astra]
         LearnMCP[Microsoft Learn MCP]
         PricingAPI[Azure Retail Prices API]
         Cosmos[(Azure Cosmos DB)]
@@ -267,11 +266,10 @@ consumable by **Microsoft Scout** and any MCP-compatible client.
 azure-diagrams/
 ├── src/
 │   ├── components/                    # React UI components (21 components)
-│   │   ├── AIArchitectureGenerator.tsx # AI generation modal with model selection (395 lines)
+│   │   ├── AIArchitectureGenerator.tsx # AI generation modal with reasoning controls
 │   │   ├── AlignmentToolbar.tsx       # Node alignment tools (106 lines)
 │   │   ├── AzureNode.tsx              # Service node with pricing badge (263 lines)
-│   │   ├── CompareModelsModal.tsx     # Multi-model architecture comparison (644 lines)
-│   │   ├── CompareValidationModal.tsx # Multi-model WAF validation comparison (617 lines)
+│   │   ├── BYOAISettingsDialog.tsx    # BYO profile management
 │   │   ├── DeploymentGuideModal.tsx   # Deployment guide & Bicep output (341 lines)
 │   │   ├── EditableEdge.tsx           # Connection lines with labels (228 lines)
 │   │   ├── GroupNode.tsx              # Container groups with color picker (210 lines)
@@ -280,8 +278,8 @@ azure-diagrams/
 │   │   ├── Legend.tsx                 # Diagram legend, collapsible (197 lines)
 │   │   ├── NodePricingEditor.tsx       # Per-node SKU, quantity, and custom cost editor
 │   │   ├── ModelBadge.tsx             # AI model attribution overlay (71 lines)
-│   │   ├── ModelSelector.tsx          # Model/reasoning dropdown (351 lines)
-│   │   ├── ModelSettingsPopover.tsx   # Per-feature model overrides (264 lines)
+│   │   ├── AIConnectionSelector.tsx   # Managed or verified BYO connection
+│   │   ├── ModelSettingsPopover.tsx   # Per-feature reasoning overrides
 │   │   ├── ReferenceImageViewer.tsx   # Floating image comparison overlay (73 lines)
 │   │   ├── RegionSelector.tsx         # Region picker with flags (69 lines)
 │   │   ├── SaveSnapshotModal.tsx      # Save snapshots (121 lines)
@@ -383,13 +381,13 @@ azure-diagrams/
 - **Node.js** - Runtime for server, MCP server, and scripts
 
 ### AI Connections
-- **GPT-6.2 Astra** and **GPT-6.2 Sol** use Azure OpenAI Responses through the shared server-side endpoint and exact two-deployment allowlist; Sol is the default
+- **GPT-6.3 Astra** uses Azure OpenAI Responses through the shared server-side endpoint and exact one-deployment allowlist
 - All managed and BYO traffic is **proxied server-side** (`/api/openai`); no managed key is bundled into the browser
 - Global and per-feature reasoning preferences are stored in localStorage
-- The retired GPT-6 Astra and GPT-6.1 Sol aliases are rejected by active runtime configuration; existing cloud resources and historical result identities are preserved
+- Retired deployment settings, including GPT-6.2 Astra and Sol, are rejected by active runtime configuration; existing cloud resources and historical result identities are preserved
 - BYO profiles contain public Azure OpenAI / official OpenAI configuration; keys and verification remain per-tab memory only
 - Selected BYO profiles require explicit administrator opt-in, valid credentials, and verification; missing or changed settings block instead of falling back
-- Production release preflight requires both managed deployments and validates their ARM account, model identities, versions and endpoint ownership
+- Production release preflight requires the managed deployment and validates its ARM account, model identity, version and endpoint ownership
 
 ### Services & APIs
 - **Azure OpenAI Responses API** (`/openai/v1/responses`) - managed model traffic for generation, validation and deployment guides (via the `/api/openai` server proxy)
@@ -419,7 +417,7 @@ azure-diagrams/
 
 ### 1. AI-Powered Diagram Generation
 - **Input**: Natural language architecture description, or uploaded image, or IaC template (ARM/Bicep/Terraform)
-- **Connection**: Managed GPT-6.2 Astra, GPT-6.2 Sol, or an explicitly selected BYO profile, with no automatic connection fallback
+- **Connection**: Managed GPT-6.3 Astra or an explicitly selected BYO profile, with no automatic connection fallback
 - **Processing**: Azure OpenAI analyzes requirements and generates structured JSON
 - **Post-processing**: Service names normalized against `serviceIconMapping`, categories corrected, icons resolved
 - **Output**: Services, connections (sync/async/optional/bidirectional), groups, and workflow steps
@@ -489,10 +487,10 @@ azure-diagrams/
 - **Restore**: Roll back to any previous version
 
 ### 9. AI Connection and Reasoning Settings
-- **Managed models**: GPT-6.2 Astra and GPT-6.2 Sol, selected globally or per feature; Sol is the default
-- **Reasoning controls**: Model-supported reasoning efforts only; both expose `low`, `medium`, `high`, `xhigh`, and `max`
+- **Managed model**: GPT-6.3 Astra, with global and per-feature reasoning settings
+- **Managed reasoning controls**: `low` (default), `medium`, `high`, `xhigh`, and `max`
 - **Per-feature overrides**: Independent reasoning for generation, validation, deployment guides, and blueprints
-- **History**: Retired Astra resources and existing result provenance are preserved; history is not relabeled
+- **History**: Retired deployments and existing result provenance are preserved; history is not relabeled
 - **BYO**: Multiple named, independently verified connection profiles with explicit selection and per-profile capabilities
 - **UI**: Managed/BYO selection and connection management; no retired managed-model roster or multi-model comparison launchers
 
@@ -597,29 +595,27 @@ scripts/fetch-multi-region-pricing.sh
 
 ## Environment Variables
 
-> **Security note:** Both managed models are proxied server-side via
+> **Security note:** Managed requests are proxied server-side via
 > `server/token-server.js` (`/api/openai`). Public `VITE_*` values contain only
-> endpoint and deployment routing configuration, never credentials. Both models
-> use Azure OpenAI Responses and the same account. Its resource ID is used for
+> endpoint and deployment routing configuration, never credentials. The Azure
+> OpenAI account resource ID is used for
 > read-only identity preflight.
 
 ```env
 # Build-time VITE values (public endpoint/model routing only).
 VITE_AZURE_OPENAI_ENDPOINT=<Azure OpenAI endpoint>
-VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA=<GPT-6.2 Astra deployment alias>
-VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL=<GPT-6.2 Sol deployment alias>
+VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA=<GPT-6.3 Astra deployment alias>
 VITE_APPINSIGHTS_CONNECTION_STRING=<Application Insights connection string (optional)>
 
 # Runtime variables (for server/container) — read by token-server.js
 AZURE_OPENAI_ENDPOINT=<Azure OpenAI endpoint>
-AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA=<GPT-6.2 Astra deployment alias>
-AZURE_OPENAI_DEPLOYMENT_GPT62SOL=<GPT-6.2 Sol deployment alias>
-AZURE_OPENAI_ALLOWED_DEPLOYMENTS=<Exactly both aliases, Astra then Sol>
+AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA=<GPT-6.3 Astra deployment alias>
+AZURE_OPENAI_ALLOWED_DEPLOYMENTS=<Exactly the Astra alias>
 # Optional server-side Azure OpenAI key fallback for local use; prefer managed identity.
 AZURE_OPENAI_API_KEY=<Azure OpenAI key — optional fallback; prefer managed identity>
 
 # Release preflight variables; neither resource ID is needed by model requests.
-AZURE_OPENAI_RESOURCE_ID=<Shared GPT-6.2 account resource ID>
+AZURE_OPENAI_RESOURCE_ID=<GPT-6.3 Astra account resource ID>
 LEARN_MCP_URL=<override for the Microsoft Learn MCP endpoint (optional)>
 AZURE_COSMOS_ENDPOINT=<Cosmos DB endpoint>
 COSMOS_DATABASE_ID=<Cosmos DB database ID>
@@ -632,7 +628,7 @@ COSMOS_CONTAINER_ID=<Cosmos DB container ID>
 |----------|---------|
 | `/api/speech-token` | Keyless AAD token for the Speech SDK (avatar) |
 | `/api/ice-token` | WebRTC ICE relay credentials for avatar video |
-| `/api/openai` | Proxies approved managed GPT-6.2 Astra and GPT-6.2 Sol Responses requests |
+| `/api/openai` | Proxies approved managed GPT-6.3 Astra Responses requests |
 | `/api/docs-search` | Microsoft Learn docs grounding for deployment guides |
 | `/api/feedback` | Delivers feedback email and optionally archives it in Table Storage or Cosmos DB |
 
@@ -648,7 +644,7 @@ COSMOS_CONTAINER_ID=<Cosmos DB container ID>
 - Managed credentials remain server-side. BYO keys are not persisted or logged.
   Authentication, origin controls, shared budgets, and cancellation apply to both paths.
 - Configuring an alias is not proof of model identity. Production release
-  preflight verifies both GPT-6.2 model identities, exact versions, the OpenAI
+  preflight verifies the GPT-6.3 Astra model identity, exact version, the OpenAI
   account kind, and endpoint ownership through ARM.
 
 ## Known Limitations
@@ -743,13 +739,12 @@ The Microsoft Product Architecture Diagram Builder demonstrates a sophisticated 
 
 Key architectural decisions:
 
-- **12-model AI support** with reactive model selection via `useModelSettings()` hook and per-feature overrides
+- **One managed model** with per-feature reasoning overrides and an explicit opt-in for BYO connections
 - **File-based pricing cache** for reliability and performance across 8 regions
 - **Two-path icon resolution** for flexible service name handling (945-line mapping + 1,163-line normalization)
 - **Layered service mappings** to bridge AI outputs with Azure reality
 - **React Flow canvas** for professional diagram rendering with 21 custom components
 - **Hybrid WAF validation** combining 65+ rule-based patterns with AI contextual analysis
-- **Multi-model comparison** for architecture and validation side-by-side analysis
 - **Talking Avatar Presenter** (`avatarPresenter.ts`) for narrated demos — draggable, resizable panel with WebRTC + Speech SDK, keyless auth via managed identity
 - **`useDraggableResizable` hook** — pointer-capture drag + resize with viewport clamping, shared by both avatar panels
 - **IaC template import** for ARM, Bicep, and Terraform files
@@ -757,4 +752,4 @@ Key architectural decisions:
 - **azd template** (`azure.yaml` + `infra/`) for one-command provision and deploy, qualifying for Azure-Samples gallery
 - **Azure Container Apps deployment** with ACR builds and auto-scaling (1–3 replicas)
 
-The system combines 714 icons (plus the Microsoft Fabric set), per-region pricing across 8 regions, GPT-6.2 Astra, GPT-6.2 Sol, and service-name normalization in one architecture workspace.
+The system combines 714 icons (plus the Microsoft Fabric set), per-region pricing across 8 regions, GPT-6.3 Astra and service-name normalization in one architecture workspace.

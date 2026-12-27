@@ -195,7 +195,6 @@ function createOpenAIExecutor(options) {
   const {
     endpoint,
     astraDeployment,
-    solDeployment,
     credential,
     apiKey,
     allowedDeployments = new Set(),
@@ -245,18 +244,15 @@ function createOpenAIExecutor(options) {
       });
     }
 
-    const managedConfigured = Boolean(endpoint || astraDeployment || solDeployment || allowedDeployments.size || apiKey);
+    const managedConfigured = Boolean(endpoint || astraDeployment || allowedDeployments.size || apiKey);
     if ((!byoConfig || managedConfigured) && (
       !DEPLOYMENT_NAME_RE.test(astraDeployment || '')
-      || !DEPLOYMENT_NAME_RE.test(solDeployment || '')
-      || astraDeployment === solDeployment
-      || allowedDeployments.size !== 2
+      || allowedDeployments.size !== 1
       || !allowedDeployments.has(astraDeployment)
-      || !allowedDeployments.has(solDeployment)
     )) {
       return sendError(responseHeaders, 503, requestId, {
         source: 'proxy', code: 'managed_model_not_configured',
-        message: 'Configure both managed model deployments and their exact allowlist.',
+        message: 'Configure the managed model deployment and its exact allowlist.',
       });
     }
     if (byoConfig && (typeof deployment !== 'string' || !BYO_MODEL_NAME_RE.test(deployment))) {
@@ -264,7 +260,7 @@ function createOpenAIExecutor(options) {
         source: 'proxy', code: 'invalid_deployment_name', message: 'A valid, explicit custom model or deployment ID is required.',
       });
     }
-    if (!byoConfig && ![astraDeployment, solDeployment].includes(deployment)) {
+    if (!byoConfig && deployment !== astraDeployment) {
       return sendError(responseHeaders, 403, requestId, {
         source: 'proxy', code: 'deployment_not_allowed',
         message: 'Only the configured model deployment and matching API format are allowed.',
@@ -309,7 +305,7 @@ function createOpenAIExecutor(options) {
       && !['low', 'medium', 'high', 'xhigh', 'max'].includes(body.reasoning.effort)) {
       return sendError(responseHeaders, 400, requestId, {
         source: 'proxy', code: 'invalid_api_format',
-        message: 'GPT-6.2 Astra and GPT-6.2 Sol require low, medium, high, xhigh or max reasoning effort.',
+        message: 'GPT-6.3 Astra requires low, medium, high, xhigh or max reasoning effort.',
       });
     }
     const upstreamBody = { ...body };

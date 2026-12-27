@@ -11,26 +11,25 @@ const modelSettingsScripts = new Map<string, string>();
 before(async () => {
   const mocks: Record<string, string> = {
     modelSettingsStore: `
-      const settings = {model:'gpt-6.2-sol', reasoningEffort:'low'};
+      const settings = {model:'gpt-6.3-astra', reasoningEffort:'low'};
       export const useModelSettings = () => [window.h.settings ?? settings];
       export const getModelSettings = () => settings;
       export const getModelSettingsForFeature = feature => ({
         ...(window.h.settings ?? settings), ...window.h.settings?.featureOverrides?.[feature],
       });
-      export const getAvailableModels = () => window.h.configured === false ? [] : ['gpt-6.2-astra', 'gpt-6.2-sol'];
-      export const isModelType = value => value === 'gpt-6.2-astra' || value === 'gpt-6.2-sol';
+      export const getAvailableModels = () => window.h.configured === false ? [] : ['gpt-6.3-astra'];
+      export const isModelType = value => value === 'gpt-6.3-astra';
       export const MODEL_CONFIG = {
-        'gpt-6.2-astra': {displayName:'GPT-6.2 Astra', apiFormat:'responses', isReasoning:true, maxCompletionTokens:32000},
-        'gpt-6.2-sol': {displayName:'GPT-6.2 Sol', apiFormat:'responses', isReasoning:true, maxCompletionTokens:32000}
+        'gpt-6.3-astra': {displayName:'GPT-6.3 Astra', apiFormat:'responses', isReasoning:true, maxCompletionTokens:32000},
       };
-      export const FEATURE_CONFIG = {architectureGeneration:{displayName:'Topology',recommendedModel:'gpt-6.2-sol'},blueprint:{displayName:'Blueprint',recommendedModel:'gpt-6.2-sol'}};
+      export const FEATURE_CONFIG = {architectureGeneration:{displayName:'Topology',recommendedModel:'gpt-6.3-astra'},blueprint:{displayName:'Blueprint',recommendedModel:'gpt-6.3-astra'}};
       export class AIModelConfigurationError extends Error {
         constructor(code, message) { super(message); this.name='AIModelConfigurationError'; this.code=code; this.source='client'; this.retryable=false; }
       }
       export const isModelAvailable = () => window.h.configured !== false;
       export const getDeploymentName = () => {
-        if(!isModelAvailable()) throw new AIModelConfigurationError('managed_model_not_configured','GPT-6.2 Sol is not configured.');
-        return 'test-gpt-6.2-sol';
+        if(!isModelAvailable()) throw new AIModelConfigurationError('managed_model_not_configured','GPT-6.3 Astra is not configured.');
+        return 'test-gpt-6.3-astra';
       };
       export const updateFeatureOverride = () => {};
       export const getSupportedReasoningEfforts = () => ['low','medium','high','xhigh','max'];
@@ -57,9 +56,9 @@ before(async () => {
     `,
     aiModelRuntime: `
       export const getEffectiveAIModelInfo = feature => {
-        const settings={model:'gpt-6.2-sol',reasoningEffort:'low',...window.h.settings,
+        const settings={model:'gpt-6.3-astra',reasoningEffort:'low',...window.h.settings,
           ...window.h.settings?.featureOverrides?.[feature]};
-        return window.h.connectionInfo ?? {source:'managed',model:settings.model,displayName:settings.model==='gpt-6.2-astra'?'GPT-6.2 Astra':'GPT-6.2 Sol',
+        return window.h.connectionInfo ?? {source:'managed',model:settings.model,displayName:'GPT-6.3 Astra',
           reasoningEffort:settings.reasoningEffort,apiFormat:'responses',isReasoning:true,
           supportsVision:true,maxCompletionTokens:32000,ready:window.h.configured!==false,
           ...(window.h.configured===false?{code:'managed_model_not_configured'}:{})};
@@ -217,15 +216,17 @@ before(async () => {
   });
   script = result.outputFiles[0].text;
   const legacyDeployments = {
+    VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA: 'old-astra',
+    VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL: 'old-sol',
     VITE_AZURE_OPENAI_DEPLOYMENT_GPT56SOL: 'gpt-5.6-sol',
     VITE_AZURE_OPENAI_DEPLOYMENT_GPT56TERRA: 'gpt-5.6-terra',
     VITE_AZURE_OPENAI_DEPLOYMENT_GPT56LUNA: 'gpt-5.6-luna',
   };
   const environments: Record<string, Record<string, string>> = {
-    dual: { VITE_AZURE_OPENAI_ENDPOINT: 'https://example.openai.azure.com',
-      VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA: 'astra-alias', VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL: 'sol-alias' },
+    managed: { VITE_AZURE_OPENAI_ENDPOINT: 'https://example.openai.azure.com',
+      VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA: 'astra-alias' },
     astra: { ...legacyDeployments, VITE_AZURE_OPENAI_ENDPOINT: 'https://example.openai.azure.com',
-      VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA: 'astra-alias', VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL: 'sol-alias' },
+      VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA: 'astra-alias' },
     legacy: { ...legacyDeployments, VITE_AZURE_OPENAI_ENDPOINT: 'https://example.openai.azure.com' },
     none: {},
   };
@@ -597,7 +598,7 @@ for (const parallel of [true, false]) {
 
 const astraMaxBoth = {
   mode: 'both', parallel: true, accepted: true, useRatePolicy: true,
-  settings: { model: 'gpt-6.2-sol', reasoningEffort: 'max' },
+  settings: { model: 'gpt-6.3-astra', reasoningEffort: 'max' },
 };
 
 test('Both/parallel/Astra MAX waits for provider capacity without replaying a completed topology', async t => {
@@ -623,7 +624,7 @@ test('Both/parallel/Astra MAX waits for provider capacity without replaying a co
   });
   assert.deepEqual(state, {
     calls: ['manifest', 'topology', 'blueprint', 'blueprint'],
-    settings: Array.from({ length: 4 }, () => ['gpt-6.2-sol', 'max']),
+    settings: Array.from({ length: 4 }, () => ['gpt-6.3-astra', 'max']),
     applies: 1, blueprints: 1, violations: 0,
   });
 });
@@ -736,7 +737,7 @@ test('cancelling a rate-limited missing-output retry keeps accepted work and ret
     return {
       calls: h.calls.map((call: any) => call.kind), applies: h.applies.length, blueprints: h.blueprints,
       samePrompt: h.calls.filter((call: any) => call.kind === 'blueprint').every((call: any) => call.prompt === h.calls[0].prompt),
-      sameSettings: h.calls.every((call: any) => call.override.model === 'gpt-6.2-sol' && call.override.reasoningEffort === 'max'),
+      sameSettings: h.calls.every((call: any) => call.override.model === 'gpt-6.3-astra' && call.override.reasoningEffort === 'max'),
     };
   }), {
     calls: ['manifest', 'topology', 'blueprint', 'blueprint', 'blueprint'],
@@ -1158,23 +1159,23 @@ const savedBYO = {
   baseUrl: 'https://api.openai.com/v1', apiFormat: 'responses', reasoningEffort: 'max',
 };
 
-test('shared managed connection label remains honest when feature selection differs from the default', async t => {
-  const page = await setupModelSettings(t, 'dual', { initialSettings: {
-    model: 'gpt-6.2-sol', reasoningEffort: 'low',
+test('mixed 6.2 preferences migrate to one managed label and route', async t => {
+  const page = await setupModelSettings(t, 'managed', { savedSettings: {
+    version: 6, model: 'gpt-6.2-sol', reasoningEffort: 'low',
     featureOverrides: { architectureGeneration: { model: 'gpt-6.2-astra', reasoningEffort: 'high' },
       blueprint: { model: 'gpt-6.2-sol', reasoningEffort: 'none' } },
   } });
-  assert.match(await page.locator('.model-popover-label').innerText(), /GPT-6.2 Astra/);
+  assert.match(await page.locator('.model-popover-label').innerText(), /GPT-6.3 Astra/);
   const choice = page.getByRole('combobox', { name: 'AI connection', exact: true }).locator('option:checked');
-  assert.equal(await choice.innerText(), 'Managed models (per-feature settings)');
+  assert.equal(await choice.innerText(), 'Managed GPT-6.3 Astra');
   assert.doesNotMatch(await choice.innerText(), /GPT-6\.2 Astra|GPT-6\.2 Sol/);
-  assert.equal(await page.evaluate(() => (window as any).h.getEffectiveAIModelInfo('architectureGeneration').model), 'gpt-6.2-astra');
-  assert.equal(await page.evaluate(() => (window as any).h.getEffectiveAIModelInfo('blueprint').model), 'gpt-6.2-sol');
+  assert.equal(await page.evaluate(() => (window as any).h.getEffectiveAIModelInfo('architectureGeneration').model), 'gpt-6.3-astra');
+  assert.equal(await page.evaluate(() => (window as any).h.getEffectiveAIModelInfo('blueprint').model), 'gpt-6.3-astra');
 });
 
 test('unsupported saved Sol None normalizes before per-feature reasoning inheritance', async t => {
-  const page = await setupModelSettings(t, 'dual', { initialSettings: {
-    model: 'gpt-6.2-sol', reasoningEffort: 'none',
+  const page = await setupModelSettings(t, 'managed', { savedSettings: {
+    version: 6, model: 'gpt-6.2-sol', reasoningEffort: 'none',
     featureOverrides: { blueprint: { model: 'gpt-6.2-astra' } },
   } });
   await openModelGuidance(page);
@@ -1187,27 +1188,27 @@ test('unsupported saved Sol None normalizes before per-feature reasoning inherit
 });
 
 for (const language of ['en', 'ja'] as const) {
-  test(`dual managed selector keeps Astra and per-feature Sol explicit in ${language}`, async t => {
-    const page = await setupModelSettings(t, 'dual');
+  test(`one managed Astra model with per-feature reasoning in ${language}`, async t => {
+    const page = await setupModelSettings(t, 'managed');
     await page.evaluate(language => (window as any).h.setLanguage(language), language);
     await openModelGuidance(page);
     const selector = page.getByRole('combobox', { name: language === 'ja' ? '管理対象モデル' : 'Managed model', exact: true });
-    await selector.selectOption('gpt-6.2-astra');
-    assert.equal(await page.evaluate(() => (window as any).h.getModelSettings().model), 'gpt-6.2-astra');
-    assert.match(await page.locator('.model-popover-label').innerText(), /GPT-6.2 Astra/);
+    assert.equal(await selector.count(), 0);
+    assert.equal(await page.evaluate(() => (window as any).h.getModelSettings().model), 'gpt-6.3-astra');
+    assert.match(await page.locator('.model-popover-label').innerText(), /GPT-6.3 Astra/);
     assert.equal(await page.getByRole('group', { name: language === 'ja' ? '既定の推論強度' : 'Default reasoning' })
       .getByRole('button', { name: language === 'ja' ? 'なし' : 'None', exact: true }).count(), 0);
     const featureName = language === 'ja' ? 'ブループリント図' : 'Blueprint Diagrams';
-    await page.getByRole('combobox', { name: `${featureName} - ${language === 'ja' ? 'モデル' : 'Model'}`, exact: true }).selectOption('gpt-6.2-sol');
+    assert.equal(await page.getByRole('combobox', { name: `${featureName} - ${language === 'ja' ? 'モデル' : 'Model'}`, exact: true }).count(), 0);
     const effort = page.getByRole('combobox', { name: `${featureName} - ${language === 'ja' ? '推論強度' : 'Reasoning effort'}`, exact: true });
     assert.equal(await effort.locator('option[value="none"]').count(), 0);
-    await effort.selectOption('low');
-    assert.deepEqual(await page.evaluate(() => (window as any).h.getModelSettingsForFeature('blueprint')), { model: 'gpt-6.2-sol', reasoningEffort: 'low' });
+    await effort.selectOption('max');
+    assert.deepEqual(await page.evaluate(() => (window as any).h.getModelSettingsForFeature('blueprint')), { model: 'gpt-6.3-astra', reasoningEffort: 'max' });
     const captured = await page.evaluate(() => {
       const capture = (window as any).h.captureRuntimeModelOverride('validation');
       return { model: capture.model, deployment: capture.connection.deployment, format: capture.connection.apiFormat };
     });
-    assert.deepEqual(captured, { model: 'gpt-6.2-astra', deployment: 'astra-alias', format: 'responses' });
+    assert.deepEqual(captured, { model: 'gpt-6.3-astra', deployment: 'astra-alias', format: 'responses' });
     assert.equal(await page.evaluate(() => (window as any).h.requests.length), 0);
   });
 }
@@ -1218,23 +1219,23 @@ for (const profile of ['astra', 'legacy', 'none']) {
         savedSettings: savedLegacySettings, savedBYO,
       });
       await openModelGuidance(page);
-      assert.match(await page.locator('#root').innerText(), /GPT-6.2 Sol/);
+      assert.match(await page.locator('#root').innerText(), /GPT-6.3 Astra/);
       assert.doesNotMatch(await page.locator('#root').innerText(), /GPT-5|alternative model|Compare Models|Compare Validation/i);
       assert.match(await page.locator('#root').innerText(), /customer-owned-model/);
       assert.match(await page.locator('.ai-connection-current').innerText(), /Key required/);
       assert.equal(await page.locator('.msp-model-btn, .msp-byo-card, .model-select').count(), 0);
-      assert.equal(await page.locator('.managed-model-settings').getByRole('combobox').count(), 9, 'managed model and per-feature reasoning remain intact');
+      assert.equal(await page.locator('.managed-model-settings').getByRole('combobox').count(), 4, 'only per-feature reasoning is selectable');
       assert.equal(await page.getByRole('combobox', { name: 'AI connection', exact: true }).count(), 1);
       assert.deepEqual(await page.locator('.managed-model-settings').getByRole('combobox').last().locator('option').evaluateAll(options => (
         options.map(option => (option as HTMLOptionElement).value)
       )), ['default', 'low', 'medium', 'high', 'xhigh', 'max']);
       const migrated = {
-        model: 'gpt-6.2-sol', reasoningEffort: 'high',
-        featureOverrides: { blueprint: { model: 'gpt-6.2-sol', reasoningEffort: 'medium' } },
+        model: 'gpt-6.3-astra', reasoningEffort: 'high',
+        featureOverrides: { blueprint: { model: 'gpt-6.3-astra', reasoningEffort: 'medium' } },
       };
       assert.deepEqual(await page.evaluate(() => (window as any).h.getModelSettings()), migrated);
       assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('azure-diagrams-model-settings')!)), {
-        version: 6, ...migrated,
+        version: 7, ...migrated,
       });
       const recommended = page.getByRole('button', { name: 'Use recommended reasoning', exact: true });
       if (profile !== 'astra') {
@@ -1248,15 +1249,15 @@ for (const profile of ['astra', 'legacy', 'none']) {
       await page.getByRole('group', { name: 'Default reasoning', exact: true })
         .getByRole('button', { name: 'Max', exact: true }).click();
       assert.deepEqual(await page.evaluate(() => (window as any).h.getModelSettingsForFeature('validation')),
-        { model: 'gpt-6.2-sol', reasoningEffort: 'max' });
+        { model: 'gpt-6.3-astra', reasoningEffort: 'max' });
       assert.deepEqual(await page.evaluate(() => (window as any).h.getModelSettingsForFeature('blueprint')),
-        { model: 'gpt-6.2-sol', reasoningEffort: 'medium' });
+        { model: 'gpt-6.3-astra', reasoningEffort: 'medium' });
       await page.getByRole('combobox', { name: 'Blueprint Diagrams - Reasoning effort', exact: true }).selectOption('default');
       assert.deepEqual(await page.evaluate(() => (window as any).h.getModelSettingsForFeature('blueprint')),
-        { model: 'gpt-6.2-sol', reasoningEffort: 'max' });
+        { model: 'gpt-6.3-astra', reasoningEffort: 'max' });
       await recommended.click();
       assert.deepEqual(await page.evaluate(() => (window as any).h.getModelSettings()), {
-        model: 'gpt-6.2-sol', reasoningEffort: 'low', featureOverrides: {},
+        model: 'gpt-6.3-astra', reasoningEffort: 'low', featureOverrides: {},
       });
     });
 }
@@ -1318,29 +1319,29 @@ for (const language of ['en', 'ja']) {
   });
 }
 
-test('Both output keeps independent model and reasoning controls', async t => {
+test('Both output keeps independent reasoning controls on a single model', async t => {
   const page = await setup(t, {
     mode: 'both', accepted: true,
-    settings: { model: 'gpt-6.2-sol', reasoningEffort: 'max',
-      featureOverrides: { blueprint: { model: 'gpt-6.2-sol', reasoningEffort: 'low' } } },
+    settings: { model: 'gpt-6.3-astra', reasoningEffort: 'max',
+      featureOverrides: { blueprint: { model: 'gpt-6.3-astra', reasoningEffort: 'low' } } },
   });
   await page.getByRole('button', { name: 'Generate Diagram', exact: true }).click();
   await page.locator('#architecture-description').fill('Add a secure web application');
   await page.getByRole('button', { name: 'Continue to output', exact: true }).click();
-  assert.equal(await page.locator('.ai-modal-model-group').getByRole('combobox', { name: / - Model$/ }).count(), 2);
+  assert.equal(await page.locator('.ai-modal-model-group').getByRole('combobox', { name: / - Model$/ }).count(), 0);
   assert.equal(await page.getByRole('combobox', { name: /Select reasoning effort/ }).count(), 2);
   await page.getByRole('button', { name: 'Generate Architecture', exact: true }).click();
   await page.waitForFunction(() => (window as any).h.blueprints === 1);
   assert.deepEqual(await page.evaluate(() => (window as any).h.calls.map((call: any) => ({
     kind: call.kind, model: call.override.model, effort: call.override.reasoningEffort,
   }))), [
-    { kind: 'manifest', model: 'gpt-6.2-sol', effort: 'max' },
-    { kind: 'topology', model: 'gpt-6.2-sol', effort: 'max' },
-    { kind: 'blueprint', model: 'gpt-6.2-sol', effort: 'low' },
+    { kind: 'manifest', model: 'gpt-6.3-astra', effort: 'max' },
+    { kind: 'topology', model: 'gpt-6.3-astra', effort: 'max' },
+    { kind: 'blueprint', model: 'gpt-6.3-astra', effort: 'low' },
   ]);
 });
 
-for (const modelName of ['GPT-6.1 Sol (Low)', 'GPT-5.6 Sol (Medium)', 'Legacy customer endpoint / retired-model']) {
+for (const modelName of ['GPT-6.2 Astra (Max)', 'GPT-6.2 Sol (Low)', 'GPT-6.1 Sol (Low)', 'GPT-5.6 Sol (Medium)', 'Legacy customer endpoint / retired-model']) {
   test(`model badges preserve ${modelName} provenance even when Astra is configured`, async t => {
     const page = await setupModelSettings(t, 'astra', { surface: 'badge', modelName });
     assert.equal(await page.locator('.model-generation-badge-text strong').innerText(), modelName);
@@ -1372,7 +1373,7 @@ test('BYO actual dialog saves named profiles without activation and supports exp
     'a successful test must never silently select BYO');
   await dialog.getByRole('button', { name: 'Use this profile', exact: true }).click();
   assert.equal(await dialog.getByRole('button', { name: 'Delete profile', exact: true }).isDisabled(), true);
-  assert.match(await dialog.innerText(), /Explicitly switch to managed models/);
+  assert.match(await dialog.innerText(), /Explicitly switch to the managed model/);
   await dialog.getByRole('button', { name: 'Use managed model', exact: true }).click();
   await dialog.getByRole('button', { name: 'Add profile', exact: true }).click();
   await saveConnectionProfile(page, 'Review team');

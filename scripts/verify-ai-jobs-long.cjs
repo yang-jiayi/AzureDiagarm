@@ -47,7 +47,7 @@ async function main() {
     for await (const chunk of req) chunks.push(chunk);
     const body = JSON.parse(Buffer.concat(chunks).toString());
     assert.deepEqual(body.reasoning, { effort: 'max' });
-    assert.equal(body.max_output_tokens, 32000);
+    assert.equal(body.max_output_tokens, 64000);
     assert.equal(body.store, false);
     assert.equal(body.stream, false);
     const timer = setTimeout(() => {
@@ -80,8 +80,8 @@ async function main() {
       app.use(express.json());
       app.use('/api/openai', createOpenAIProxyRouter({
         jobs, budget, mode: 'local', logger,
-        endpoint: 'https://example.openai.azure.com/', astraDeployment: 'gpt-6-astra',
-        allowedDeployments: new Set(['gpt-6-astra']), apiKey: 'local-test-only-key',
+        endpoint: 'https://example.openai.azure.com/', astraDeployment: 'gpt-6.3-astra',
+        allowedDeployments: new Set(['gpt-6.3-astra']), apiKey: 'local-test-only-key',
         fetchImpl: (_url, options) => fetchLongAIResponse(upstreamUrl, options),
       }));
       const server = await listen(require('node:http').createServer(app));
@@ -93,8 +93,8 @@ async function main() {
       method: 'POST', headers: { 'Content-Type': 'application/json', Prefer: 'respond-async', 'Idempotency-Key': id },
       signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
-        apiFormat: 'responses', deployment: 'gpt-6-astra',
-        body: { model: 'gpt-6-astra', input: 'Controlled local transport proof, not a model request.', reasoning: { effort: 'max' }, max_output_tokens: 32000 },
+        apiFormat: 'responses', deployment: 'gpt-6.3-astra',
+        body: { model: 'gpt-6.3-astra', input: 'Controlled local transport proof, not a model request.', reasoning: { effort: 'max' }, max_output_tokens: 64000 },
       }),
     });
     const submissionMs = Date.now() - startedAt;
@@ -137,7 +137,7 @@ async function main() {
       proof: 'controlled-local-https-not-live-inference',
       elapsedMs: Date.now() - startedAt, submissionMs, polls, longestPollMs,
       upstreamCalls, renewals, crossed210, crossed315, tlsVerified: true,
-      resultFromDifferentReplica: true, maxReasoningPreserved: true, outputLimit: 32000,
+      resultFromDifferentReplica: true, maxReasoningPreserved: true, outputLimit: 64000,
     }, null, 2));
   } finally {
     for (const replica of replicas) await replica.jobs.close();

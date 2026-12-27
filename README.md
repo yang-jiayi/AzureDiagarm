@@ -75,15 +75,14 @@ To run the API alongside the editor, stop the standalone Vite process and run `b
 <details>
 <summary>Enable managed AI for local development</summary>
 
-Use an Azure OpenAI account with both approved model deployments, and sign in to Azure CLI with an identity allowed to call them. Put the endpoint and your **deployment aliases** in an untracked `.env` at the repository root before starting the launcher. For example:
+Use an Azure OpenAI account with the approved GPT-6.3 Astra deployment, and sign in to Azure CLI with an identity allowed to call it. Put the endpoint and your **deployment alias** in an untracked `.env` at the repository root before starting the launcher. For example:
 
 ```dotenv
 VITE_AZURE_OPENAI_ENDPOINT=https://your-resource.openai.azure.com/
-VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL=gpt-6.2-sol
-VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA=gpt-6.2-astra
+VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA=gpt-6.3-astra
 ```
 
-The launcher maps those public settings to the server's `AZURE_OPENAI_*` variables and builds `AZURE_OPENAI_ALLOWED_DEPLOYMENTS` from the two aliases. If you set the server values explicitly, they must agree. The browser reads `VITE_*` at build time; never put credentials there or in Docker build arguments. See the [configuration example](.env.example) for optional services.
+The launcher maps those public settings to the server's `AZURE_OPENAI_*` variables and builds `AZURE_OPENAI_ALLOWED_DEPLOYMENTS` from that alias. If you set the server values explicitly, they must agree. The browser reads `VITE_*` at build time; never put credentials there or in Docker build arguments. See the [configuration example](.env.example) for optional services.
 
 </details>
 
@@ -121,9 +120,9 @@ Package manifests declare the supported ranges; the corresponding lockfiles pin 
 
 ## AI model policy
 
-The hosted app uses Azure OpenAI's Responses API. **GPT-6.2 Sol** (`gpt-6.2-sol`) is the default; **GPT-6.2 Astra** (`gpt-6.2-astra`) is also available. Choose a model and effort globally or override them for generation, validation, deployment guidance, and blueprints.
+The hosted app uses Azure OpenAI's Responses API. **GPT-6.3 Astra** (`gpt-6.3-astra`) is the only managed model. Set reasoning effort globally or override it for generation, validation, deployment guidance, and blueprints.
 
-| Reasoning effort (both managed models) | Maximum output tokens per request |
+| Managed reasoning effort | Maximum output tokens per request |
 | --- | ---: |
 | `low` (default), `medium`, `high`, `xhigh` | 32,000 |
 | `max` | 64,000 |
@@ -189,7 +188,7 @@ Ordinary access comes from the `AzureDiagarm.User` app role assigned to the `Azu
 > [!IMPORTANT]
 > Merging a reviewed change into `main` starts the [protected release workflow](.github/workflows/azurediagarm-sync-deploy.yml). Deployment is gated by required reviewer approval in the GitHub `production` environment. Manual dispatch on `main` is for **upstream synchronization only**, not an ordinary release or rollback. Do not use `azd` or local deployment scripts as substitutes.
 
-The workflow checks the target, current `main` commit, and managed model identities before updating the Container Apps revision. Use the [production runbook](deployment/azurediagarm/README.md) for prerequisites, verification, and safe retries.
+The workflow checks the target, current `main` commit, and managed model identity before updating the Container Apps revision. Use the [production runbook](deployment/azurediagarm/README.md) for prerequisites, verification, and safe retries.
 If `main` advances while a release awaits approval, that superseded release skips deployment; approve the newer validated release instead.
 
 ## Contributing and license

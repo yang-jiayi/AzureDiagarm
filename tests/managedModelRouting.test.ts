@@ -4,16 +4,15 @@ import { jsonResponse, loadBYOClient } from './fixtures/byoClientHarness';
 
 const env = {
   VITE_AZURE_OPENAI_ENDPOINT: 'https://offline.openai.azure.com',
-  VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA: 'astra-production-alias',
-  VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL: 'sol-production-alias',
+  VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA: 'astra-production-alias',
 };
-test('both managed models reject unsupported direct efforts before dispatch rather than silently lowering them', async t => {
+test('managed Astra rejects unsupported direct efforts before dispatch rather than silently lowering them', async t => {
   let calls = 0;
   t.mock.method(globalThis, 'fetch', async () => { calls++; return jsonResponse({}); });
   const { client } = await loadBYOClient(undefined, env);
   for (const effort of ['none', 'minimal'] as const) {
     const body = client.buildRequestBody({
-      apiFormat: 'responses', deployment: env.VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL,
+      apiFormat: 'responses', deployment: env.VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA,
       messages: [{ role: 'user', content: 'Offline request' }], maxTokens: 32000,
       isReasoning: true, reasoningEffort: effort,
     });
@@ -25,8 +24,8 @@ test('both managed models reject unsupported direct efforts before dispatch rath
   assert.equal(calls, 0);
 });
 
-for (const model of ['gpt-6.2-astra', 'gpt-6.2-sol'] as const) {
-  test(`${model} preserves JSON, vision, metadata and selected limits through every AI feature`, async t => {
+for (const reasoningEffort of ['low', 'max'] as const) {
+  test(`GPT-6.3 Astra ${reasoningEffort} preserves JSON, vision, metadata and limits through every AI feature`, async t => {
     t.mock.method(console, 'log', () => {});
     t.mock.method(console, 'warn', () => {});
     const sent: any[] = [];
@@ -42,7 +41,7 @@ for (const model of ['gpt-6.2-astra', 'gpt-6.2-sol'] as const) {
       });
     });
     const { client } = await loadBYOClient(undefined, env);
-    client.updateModelSettings({ model, reasoningEffort: 'max' });
+    client.updateModelSettings({ model: 'gpt-6.3-astra', reasoningEffort });
     const top = client.captureRuntimeModelOverride('architectureGeneration');
     const blueprint = client.captureRuntimeModelOverride('blueprint');
     const validation = client.captureRuntimeModelOverride('validation');
@@ -71,17 +70,17 @@ for (const model of ['gpt-6.2-astra', 'gpt-6.2-sol'] as const) {
     await client.generateFollowUpSuggestions({ services: ['App Service'], lastChange: 'Added app', recentRequests: [], modelOverride: top });
     assert.equal(sent.length, 9);
     for (const request of sent) {
-      assert.equal(request.deployment, model === 'gpt-6.2-astra' ? env.VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA : env.VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL);
+      assert.equal(request.deployment, env.VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA);
       assert.equal(request.body.model, request.deployment);
       assert.equal(request.apiFormat, 'responses');
       assert.equal(request.byo, undefined);
-      assert.equal(request.body.max_output_tokens, 64000);
-      assert.equal(request.body.reasoning.effort, 'max');
+      assert.equal(request.body.max_output_tokens, reasoningEffort === 'max' ? 64000 : 32000);
+      assert.equal(request.body.reasoning.effort, reasoningEffort);
     }
     for (const metrics of [topology.metrics, review.metrics, deploymentGuide.metrics, vision.metrics]) {
       assert.equal(metrics?.source, 'managed');
       assert.equal(metrics?.deployment, sent[0].deployment);
-      assert.equal(metrics?.reasoningEffort, 'max');
+      assert.equal(metrics?.reasoningEffort, reasoningEffort);
       assert.equal(metrics?.totalTokens, 30);
     }
   });
@@ -89,15 +88,15 @@ for (const model of ['gpt-6.2-astra', 'gpt-6.2-sol'] as const) {
 
 test('managed max budget follows the captured effort, including explicit per-request overrides', async () => {
   const { client } = await loadBYOClient(undefined, env);
-  client.updateModelSettings({ model: 'gpt-6.2-sol', reasoningEffort: 'low' });
+  client.updateModelSettings({ model: 'gpt-6.3-astra', reasoningEffort: 'low' });
   const max = client.captureRuntimeModelOverride('architectureGeneration', {
-    model: 'gpt-6.2-astra', reasoningEffort: 'max',
+    model: 'gpt-6.3-astra', reasoningEffort: 'max',
   });
   assert.equal(max.connection?.maxCompletionTokens, 64000);
   assert.equal(max.connection?.reasoningEffort, 'max');
   assert.equal(client.resolveAIModelRuntime('architectureGeneration', max).connection, max.connection);
   const low = client.captureRuntimeModelOverride('architectureGeneration', {
-    model: 'gpt-6.2-astra', reasoningEffort: 'low',
+    model: 'gpt-6.3-astra', reasoningEffort: 'low',
   });
   assert.equal(low.connection?.maxCompletionTokens, 32000);
   assert.equal(client.getEffectiveAIModelInfo('architectureGeneration').maxCompletionTokens, 32000);

@@ -1,7 +1,7 @@
 ## Recommendation #3: Replace Layout with Algorithm
 
 > Historical design proposal, not a description of the current implementation.
-> The app now offers GPT-6.2 Sol (default) and GPT-6.2 Astra managed models,
+> The app now offers managed GPT-6.3 Astra,
 > plus deterministic layout engines; see the [current architecture](ARCHITECTURE.md).
 
 ### The Current Problem

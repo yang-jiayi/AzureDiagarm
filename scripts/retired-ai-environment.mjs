@@ -1,5 +1,6 @@
 // Names only: remove stale model configuration without reading or logging values.
 const retiredModels = [
+  'GPT62ASTRA', 'GPT62SOL',
   'GPT51', 'GPT52', 'GPT52CODEX', 'GPT53CODEX', 'GPT54', 'GPT54MINI',
   'GPT56SOL', 'GPT56TERRA', 'GPT56LUNA', 'DEEPSEEK', 'DEEPSEEK_V4_PRO',
   'GROK4FAST', 'GROK43', 'MISTRALLARGE3', 'KIMIK25', 'KIMIK27CODE',

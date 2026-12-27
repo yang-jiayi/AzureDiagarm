@@ -4,7 +4,8 @@
 import { useState, useEffect, useCallback } from 'react';
 
 /** Execution identifiers only. Historical diagram/review model names are strings. */
-export type ModelType = 'gpt-6.2-astra' | 'gpt-6.2-sol';
+export const MANAGED_MODEL = 'gpt-6.3-astra';
+export type ModelType = typeof MANAGED_MODEL;
 export const REASONING_EFFORT_OPTIONS = [
   { value: 'none', label: 'None' },
   { value: 'minimal', label: 'Minimal' },
@@ -15,7 +16,7 @@ export const REASONING_EFFORT_OPTIONS = [
   { value: 'max', label: 'Max' },
 ] as const;
 export type ReasoningEffort = (typeof REASONING_EFFORT_OPTIONS)[number]['value'];
-const GPT62_REASONING_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max'] as const);
+const MANAGED_REASONING_EFFORTS = Object.freeze(['low', 'medium', 'high', 'xhigh', 'max'] as const);
 
 export type FeatureType = 'architectureGeneration' | 'validation' | 'deploymentGuide' | 'blueprint';
 export interface FeatureModelOverride {
@@ -29,7 +30,7 @@ export interface ModelSettings {
 }
 
 const STORAGE_KEY = 'azure-diagrams-model-settings';
-const STORAGE_VERSION = 6;
+const STORAGE_VERSION = 7;
 
 export class AIModelConfigurationError extends Error {
   readonly source = 'client';
@@ -42,18 +43,12 @@ export class AIModelConfigurationError extends Error {
 }
 
 export function isModelType(value: unknown): value is ModelType {
-  return value === 'gpt-6.2-astra' || value === 'gpt-6.2-sol';
-}
-
-function migrateModelType(value: unknown): ModelType {
-  if (isModelType(value)) return value;
-  if (value === 'gpt-6-astra') return 'gpt-6.2-astra';
-  return 'gpt-6.2-sol';
+  return value === MANAGED_MODEL;
 }
 
 export function assertSupportedModel(value: unknown): asserts value is ModelType {
   if (!isModelType(value)) {
-    throw new AIModelConfigurationError('unsupported_ai_model', 'Select managed GPT-6.2 Astra or GPT-6.2 Sol.');
+    throw new AIModelConfigurationError('unsupported_ai_model', 'Select managed GPT-6.3 Astra.');
   }
 }
 
@@ -65,46 +60,33 @@ export const FEATURE_CONFIG: Readonly<Record<FeatureType, {
 }>> = {
   architectureGeneration: {
     displayName: 'Architecture Generation', description: 'Creating Azure architecture diagrams',
-    recommendedModel: 'gpt-6.2-sol', recommendedReasoning: 'low',
+    recommendedModel: MANAGED_MODEL, recommendedReasoning: 'low',
   },
   validation: {
     displayName: 'Architecture Validation', description: 'WAF validation and security analysis',
-    recommendedModel: 'gpt-6.2-sol', recommendedReasoning: 'low',
+    recommendedModel: MANAGED_MODEL, recommendedReasoning: 'low',
   },
   deploymentGuide: {
     displayName: 'Deployment Guide & Bicep', description: 'Generating deployment guides and IaC templates',
-    recommendedModel: 'gpt-6.2-sol', recommendedReasoning: 'low',
+    recommendedModel: MANAGED_MODEL, recommendedReasoning: 'low',
   },
   blueprint: {
     displayName: 'Blueprint Diagrams', description: 'Whiteboard-style blueprint sketches',
-    recommendedModel: 'gpt-6.2-sol', recommendedReasoning: 'low',
+    recommendedModel: MANAGED_MODEL, recommendedReasoning: 'low',
   },
 };
 
 export const MODEL_CONFIG = Object.freeze({
-  'gpt-6.2-astra': Object.freeze({
-    displayName: 'GPT-6.2 Astra',
-    deploymentEnvVar: 'VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA',
-    isReasoning: true,
-    maxCompletionTokens: 32000,
-    maxEffortCompletionTokens: 64000,
-    description: 'Azure OpenAI model for architecture design, validation, and deployment guidance',
-    recommendedUse: 'Selectable for all AI features',
-    defaultReasoningEffort: 'low',
-    supportedReasoningEfforts: GPT62_REASONING_EFFORTS,
-    apiFormat: 'responses',
-    supportsVision: true,
-  } as const),
-  'gpt-6.2-sol': Object.freeze({
-    displayName: 'GPT-6.2 Sol',
-    deploymentEnvVar: 'VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL',
+  [MANAGED_MODEL]: Object.freeze({
+    displayName: 'GPT-6.3 Astra',
+    deploymentEnvVar: 'VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA',
     isReasoning: true,
     maxCompletionTokens: 32000,
     maxEffortCompletionTokens: 64000,
     description: 'Azure OpenAI model for architecture design, validation, and deployment guidance',
     recommendedUse: 'Default for all AI features',
     defaultReasoningEffort: 'low',
-    supportedReasoningEfforts: GPT62_REASONING_EFFORTS,
+    supportedReasoningEfforts: MANAGED_REASONING_EFFORTS,
     apiFormat: 'responses',
     supportsVision: true,
   } as const),
@@ -145,12 +127,10 @@ function normalizeFeatureOverrides(value: unknown, migrate = false): Partial<Rec
     const raw = value[feature];
     if (!record(raw)) continue;
     if (!migrate) assertSupportedModel(raw.model);
-    const model = migrate ? migrateModelType(raw.model) : raw.model as ModelType;
+    if (raw.reasoningEffort === undefined) continue;
     normalized[feature] = {
-      model,
-      ...(raw.reasoningEffort === undefined ? {} : {
-        reasoningEffort: normalizeReasoningEffort(model, raw.reasoningEffort),
-      }),
+      model: MANAGED_MODEL,
+      reasoningEffort: normalizeReasoningEffort(MANAGED_MODEL, raw.reasoningEffort),
     };
   }
   return normalized;
@@ -159,14 +139,12 @@ function normalizeFeatureOverrides(value: unknown, migrate = false): Partial<Rec
 /** Keep literal env access: computed keys would expose unrelated VITE values. */
 export function getDeploymentNames(): Record<ModelType, string | undefined> {
   let astra: string | undefined;
-  let sol: string | undefined;
   try {
-    astra = import.meta.env.VITE_AZURE_OPENAI_DEPLOYMENT_GPT62ASTRA;
-    sol = import.meta.env.VITE_AZURE_OPENAI_DEPLOYMENT_GPT62SOL;
+    astra = import.meta.env.VITE_AZURE_OPENAI_DEPLOYMENT_GPT63ASTRA;
   } catch {
     // Non-Vite consumers have no import.meta.env; availability stays closed.
   }
-  return { 'gpt-6.2-astra': astra?.trim() || undefined, 'gpt-6.2-sol': sol?.trim() || undefined };
+  return { [MANAGED_MODEL]: astra?.trim() || undefined };
 }
 
 export function getDeploymentName(model: ModelType): string {
@@ -195,7 +173,7 @@ export function getAvailableModels(): ModelType[] {
 }
 
 export function getRecommendedModelSettings(): ModelSettings {
-  return { model: 'gpt-6.2-sol', reasoningEffort: 'low', featureOverrides: {} };
+  return { model: MANAGED_MODEL, reasoningEffort: 'low', featureOverrides: {} };
 }
 
 function saveSettings(settings: ModelSettings): void {
@@ -217,10 +195,9 @@ function loadSettings(): ModelSettings {
       if (record(parsed)) {
         // Storage is preference migration, never authority for execution.
         // Retired execution preferences migrate, historical diagrams do not.
-        const model = migrateModelType(parsed.model);
         const settings: ModelSettings = {
-          model,
-          reasoningEffort: normalizeReasoningEffort(model, parsed.reasoningEffort),
+          model: MANAGED_MODEL,
+          reasoningEffort: normalizeReasoningEffort(MANAGED_MODEL, parsed.reasoningEffort),
           featureOverrides: normalizeFeatureOverrides(parsed.featureOverrides, true),
         };
         if (parsed.version !== STORAGE_VERSION
